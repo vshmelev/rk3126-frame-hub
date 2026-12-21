@@ -1,0 +1,260 @@
+"""ADS-B radar widget backend (live dump1090/readsb/fr24feed with demo fallback)."""
+
+from __future__ import annotations
+
+import json
+import math
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from .location import LocationService, today_iso
+
+AIRCRAFT_FILES = (
+    Path("/run/readsb/aircraft.json"),
+    Path("/run/dump1090-fa/aircraft.json"),
+    Path("/run/dump1090-mutability/aircraft.json"),
+    Path("/var/run/dump1090-fa/aircraft.json"),
+    Path("/usr/lib/fr24/public_html/data/aircraft.json"),
+)
+AIRCRAFT_URLS = (
+    "http://127.0.0.1:8080/data/aircraft.json",
+    "http://127.0.0.1/dump1090/data/aircraft.json",
+)
+FR24_MONITOR_URL = "http://127.0.0.1:8754/monitor.json"
+
+
+def haversine_km_and_bearing(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, float]:
+    r = 6371.0
+    p1 = math.radians(lat1)
+    p2 = math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+    dist_km = r * c
+
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    bearing = (math.degrees(math.atan2(y, x)) + 360.0) % 360.0
+    return dist_km, bearing
+
+
+def offset_latlon(lat: float, lon: float, dist_km: float, bearing_deg: float) -> tuple[float, float]:
+    r = 6371.0
+    d = dist_km / r
+    brng = math.radians(bearing_deg)
+    lat1 = math.radians(lat)
+    lon1 = math.radians(lon)
+
+    lat2 = math.asin(
+        math.sin(lat1) * math.cos(d) + math.cos(lat1) * math.sin(d) * math.cos(brng)
+    )
+    lon2 = lon1 + math.atan2(
+        math.sin(brng) * math.sin(d) * math.cos(lat1),
+        math.cos(d) - math.sin(lat1) * math.sin(lat2),
+    )
+    return math.degrees(lat2), math.degrees(lon2)
+
+
+class RadarService:
+    DEMO_FLIGHTS = (
+        {"hex": "4d221a", "callsign": "RYR4821", "alt_ft": 35800, "gs_kt": 452},
+        {"hex": "489226", "callsign": "LOT386",  "alt_ft": 14200, "gs_kt": 298},
+        {"hex": "3c66a4", "callsign": "DLH7CA",  "alt_ft": 38000, "gs_kt": 478},
+        {"hex": "471f8e", "callsign": "WZZ114",  "alt_ft": 24600, "gs_kt": 390},
+        {"hex": "406b12", "callsign": "EZY29M",  "alt_ft": 31500, "gs_kt": 430},
+    )
+
+    DEMO_ORBITS = (
+        {"radius_km": 22.0, "base_brg": 35.0,  "deg_per_sec": 0.9},
+        {"radius_km": 42.0, "base_brg": 125.0, "deg_per_sec": -0.65},
+        {"radius_km": 60.0, "base_brg": 210.0, "deg_per_sec": 0.5},
+        {"radius_km": 78.0, "base_brg": 300.0, "deg_per_sec": -0.4},
+        {"radius_km": 92.0, "base_brg": 65.0,  "deg_per_sec": 0.35},
+    )
+
+    def __init__(self, location: LocationService, default_range_km: float = 110.0) -> None:
+        self.location = location
+        self.default_range_km = default_range_km
+        self.lock = threading.Lock()
+        self.stats_date = today_iso(self.location.get_timezone())
+        self.seen_hex: set[str] = set()
+        self.max_range_km = 0.0
+        self._fr24_cache_ts = 0.0
+        self._fr24_status = "offline"
+        self._boot_ts = time.time()
+
+    def _reset_if_new_day(self) -> None:
+        today = today_iso(self.location.get_timezone())
+        if today != self.stats_date:
+            self.stats_date = today
+            self.seen_hex.clear()
+            self.max_range_km = 0.0
+
+    def _check_fr24_status(self) -> str:
+        now = time.time()
+        if now - self._fr24_cache_ts < 15.0:
+            return self._fr24_status
+        self._fr24_cache_ts = now
+        try:
+            with urllib.request.urlopen(FR24_MONITOR_URL, timeout=0.5) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                link = str(data.get("feed_status", "")).lower()
+                self._fr24_status = "online" if link == "connected" else (link or "standby")
+        except Exception:
+            self._fr24_status = "offline"
+        return self._fr24_status
+
+    def _read_live_json(self) -> tuple[dict[str, Any] | None, str | None]:
+        for path in AIRCRAFT_FILES:
+            if not path.is_file():
+                continue
+            try:
+                if time.time() - path.stat().st_mtime > 30:
+                    continue
+                data = json.loads(path.read_text(encoding="utf-8", errors="ignore"))
+                if isinstance(data, dict) and isinstance(data.get("aircraft"), list):
+                    return data, str(path)
+            except Exception:
+                continue
+
+        for url in AIRCRAFT_URLS:
+            try:
+                with urllib.request.urlopen(url, timeout=0.5) as resp:
+                    if resp.status != 200:
+                        continue
+                    data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                    if isinstance(data, dict) and isinstance(data.get("aircraft"), list):
+                        return data, url
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+                continue
+
+        return None, None
+
+    def get_snapshot(self, range_km: float | None = None) -> dict[str, Any]:
+        max_km = float(range_km or self.default_range_km)
+        loc = self.location.get_config()
+        home_lat = loc.get("lat") if loc.get("lat") is not None else 0.0
+        home_lon = loc.get("lon") if loc.get("lon") is not None else 0.0
+        home_city = loc.get("city") or "Локально"
+        has_coords = loc.get("lat") is not None and loc.get("lon") is not None
+
+        live_data, source = self._read_live_json()
+        now_ts = time.time()
+
+        if live_data is not None and source is not None and has_coords:
+            aircraft: list[dict[str, Any]] = []
+            with self.lock:
+                self._reset_if_new_day()
+                for item in live_data.get("aircraft", []):
+                    hex_code = str(item.get("hex", "")).strip().lower()
+                    if hex_code:
+                        self.seen_hex.add(hex_code)
+
+                    lat = item.get("lat")
+                    lon = item.get("lon")
+                    if lat is None or lon is None:
+                        continue
+                    try:
+                        lat_f = float(lat)
+                        lon_f = float(lon)
+                    except (TypeError, ValueError):
+                        continue
+
+                    dist_km, bearing = haversine_km_and_bearing(home_lat, home_lon, lat_f, lon_f)
+                    if dist_km > self.max_range_km:
+                        self.max_range_km = dist_km
+
+                    alt_raw = item.get("alt_baro", item.get("altitude"))
+                    alt_ft = int(alt_raw) if isinstance(alt_raw, (int, float)) else None
+                    gs_raw = item.get("gs", item.get("speed"))
+                    gs_kt = float(gs_raw) if isinstance(gs_raw, (int, float)) else None
+                    track_raw = item.get("track")
+                    track = float(track_raw) if isinstance(track_raw, (int, float)) else None
+                    vr_raw = item.get("baro_rate", item.get("vert_rate"))
+                    vr_fpm = int(vr_raw) if isinstance(vr_raw, (int, float)) else 0
+
+                    callsign = str(item.get("flight", "")).strip() or hex_code.upper()
+                    aircraft.append({
+                        "hex": hex_code,
+                        "callsign": callsign,
+                        "lat": round(lat_f, 4),
+                        "lon": round(lon_f, 4),
+                        "distance_km": round(dist_km, 1),
+                        "bearing_deg": round(bearing, 1),
+                        "alt_ft": alt_ft,
+                        "alt_m": round(alt_ft * 0.3048) if alt_ft is not None else None,
+                        "speed_kmh": round(gs_kt * 1.852) if gs_kt is not None else None,
+                        "track": round(track, 1) if track is not None else 0.0,
+                        "vr_fpm": vr_fpm,
+                        "squawk": item.get("squawk"),
+                    })
+
+                aircraft.sort(key=lambda a: a["distance_km"])
+                visible = [a for a in aircraft if a["distance_km"] <= max_km]
+                stats = {
+                    "in_range": len(visible),
+                    "total_tracked": len(aircraft),
+                    "seen_today": len(self.seen_hex),
+                    "max_range_km": round(self.max_range_km, 1),
+                    "fr24_status": self._check_fr24_status(),
+                }
+
+            return {
+                "mode": "live",
+                "source": source,
+                "center": {"lat": home_lat, "lon": home_lon, "name": home_city},
+                "range_km": max_km,
+                "aircraft": visible,
+                "nearest": aircraft[0] if aircraft else None,
+                "stats": stats,
+                "timestamp": int(now_ts),
+            }
+
+        elapsed = now_ts - self._boot_ts
+        demo_aircraft: list[dict[str, Any]] = []
+        scale = max_km / 110.0
+        for idx, (fl, orb) in enumerate(zip(self.DEMO_FLIGHTS, self.DEMO_ORBITS)):
+            bearing = (orb["base_brg"] + elapsed * orb["deg_per_sec"]) % 360.0
+            dist_km = orb["radius_km"] * scale
+            lat, lon = offset_latlon(home_lat, home_lon, dist_km, bearing)
+            track = (bearing + (90.0 if orb["deg_per_sec"] >= 0 else 270.0)) % 360.0
+            speed_kmh = fl["gs_kt"] * 1.852
+
+            demo_aircraft.append({
+                "hex": fl["hex"],
+                "callsign": fl["callsign"],
+                "lat": round(lat, 4),
+                "lon": round(lon, 4),
+                "distance_km": round(dist_km, 1),
+                "bearing_deg": round(bearing, 1),
+                "alt_ft": fl["alt_ft"],
+                "alt_m": round(fl["alt_ft"] * 0.3048),
+                "speed_kmh": round(speed_kmh),
+                "track": round(track, 1),
+                "vr_fpm": 400 if idx == 1 else (-300 if idx == 3 else 0),
+                "squawk": None,
+            })
+
+        demo_aircraft.sort(key=lambda a: a["distance_km"])
+        return {
+            "mode": "demo",
+            "source": "demo",
+            "center": {"lat": home_lat, "lon": home_lon, "name": home_city},
+            "range_km": max_km,
+            "aircraft": demo_aircraft,
+            "nearest": demo_aircraft[0] if demo_aircraft else None,
+            "stats": {
+                "in_range": len(demo_aircraft),
+                "total_tracked": len(demo_aircraft),
+                "seen_today": 0,
+                "max_range_km": 0.0,
+                "fr24_status": "waiting_antenna",
+            },
+            "timestamp": int(now_ts),
+        }
