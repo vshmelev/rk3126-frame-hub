@@ -617,16 +617,72 @@
     .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: middle; }
     .status-dot.stale { background: var(--warn); }
 
-    /* Markets bottom strip widget */
+    /* Markets bottom strip widget (multi-page rotation with fade) */
     .markets-strip {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      grid-template-columns: 108px minmax(0, 1fr);
       padding: 0;
       border-radius: 18px;
+      cursor: pointer;
+    }
+
+    .markets-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 12px 10px 15px;
+      border-right: 1px solid var(--divider);
+      background: var(--surface-soft);
+      min-width: 0;
+    }
+
+    .markets-page-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .markets-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .markets-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.20);
+      transition: background 0.25s ease, width 0.25s ease;
+    }
+    .markets-dot.active {
+      width: 14px;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+    body[data-theme="night"] .markets-dot.active {
+      background: var(--text-secondary);
+    }
+
+    .markets-tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      min-width: 0;
+      transition: opacity 0.22s ease;
+    }
+    .markets-tiles.fading {
+      opacity: 0;
     }
 
     .market-tile {
-      padding: 11px 16px;
+      padding: 10px 14px;
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -635,6 +691,22 @@
       font-variant-numeric: tabular-nums;
     }
     .market-tile:last-child { border-right: none; }
+    .market-tile.hot-up { box-shadow: inset 0 2px 0 var(--ok); }
+    .market-tile.hot-down { box-shadow: inset 0 2px 0 var(--down); }
+    body[data-theme="night"] .market-tile.hot-up,
+    body[data-theme="night"] .market-tile.hot-down {
+      box-shadow: inset 0 2px 0 rgba(168, 153, 134, 0.28);
+    }
+
+    .market-subtitle {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: right;
+      max-width: 82px;
+    }
 
     .market-row-top {
       display: flex;
@@ -1453,15 +1525,34 @@
         };
       },
 
-      /* ---------------- MARKETS ---------------- */
+      /* ---------------- MARKETS (multi-page rotation) ---------------- */
       markets(widget) {
         const opts = widget.options || {};
         const showSpark = opts.sparkline !== false;
+        const rotateMs = Math.max(4, Number(opts.rotate_sec) || 12) * 1000;
+        const highlightPct = Number(opts.highlight_pct);
+        const hotThreshold = Number.isFinite(highlightPct) && highlightPct > 0 ? highlightPct : 2.5;
 
         const el = document.createElement("section");
         el.className = "card markets-strip";
         el.setAttribute("aria-label", "Рынки и валюты");
-        el.innerHTML = `<div class="market-tile"><span class="market-label">Рынки</span><span class="market-cur">Загрузка…</span></div>`;
+        el.innerHTML = `
+          <div class="markets-meta">
+            <span class="markets-page-title" data-role="page-title">Рынки</span>
+            <div class="markets-dots" data-role="dots"></div>
+          </div>
+          <div class="markets-tiles" data-role="tiles">
+            <div class="market-tile"><span class="market-label">Рынки</span><span class="market-cur">Загрузка…</span></div>
+          </div>
+        `;
+
+        const titleEl = el.querySelector('[data-role="page-title"]');
+        const dotsEl = el.querySelector('[data-role="dots"]');
+        const tilesEl = el.querySelector('[data-role="tiles"]');
+
+        let pages = [];
+        let pageIdx = 0;
+        let rotateTimer = null;
 
         const formatPrice = (item) => {
           if (item.price == null) return "—";
@@ -1478,7 +1569,7 @@
           const min = Math.min(...vals);
           const max = Math.max(...vals);
           const span = max - min || 1;
-          const w = 68, h = 24, pad = 2;
+          const w = 64, h = 22, pad = 2;
           const pts = vals.map((v, i) => {
             const x = pad + (i / (vals.length - 1)) * (w - pad * 2);
             const y = h - pad - ((v - min) / span) * (h - pad * 2);
@@ -1487,24 +1578,30 @@
           return `<svg class="market-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${colorVar}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/></svg>`;
         };
 
-        async function refresh() {
-          try {
-            const res = await fetch(`/api/widgets/${encodeURIComponent(widget.id)}`, { cache: "no-store" });
-            if (!res.ok) return;
-            const data = await res.json();
-            const items = data.items || [];
-            if (!items.length) return;
+        function renderPage(index, animate) {
+          if (!pages.length) return;
+          pageIdx = ((index % pages.length) + pages.length) % pages.length;
+          const page = pages[pageIdx];
+          const items = page.items || [];
 
-            el.style.gridTemplateColumns = `repeat(${items.length}, minmax(0, 1fr))`;
-            el.innerHTML = items.map((item) => {
+          const applyDom = () => {
+            titleEl.textContent = page.title || "Рынки";
+            dotsEl.innerHTML = pages.length > 1
+              ? pages.map((_, i) => `<span class="markets-dot${i === pageIdx ? " active" : ""}"></span>`).join("")
+              : "";
+            tilesEl.style.gridTemplateColumns = `repeat(${Math.max(1, items.length)}, minmax(0, 1fr))`;
+            tilesEl.innerHTML = items.map((item) => {
               const chg = item.change_pct;
               const hasChg = typeof chg === "number" && !Number.isNaN(chg);
               const cls = !hasChg ? "" : (chg >= 0 ? "up" : "down");
+              const hotCls = !hasChg ? "" : (Math.abs(chg) >= hotThreshold ? (chg >= 0 ? " hot-up" : " hot-down") : "");
               const chgText = !hasChg ? "—" : `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`;
               const sparkColor = !hasChg ? "var(--text-muted)" : (chg >= 0 ? "var(--ok)" : "var(--down)");
               const curLabel = item.currency ? esc(item.currency) : "";
+              const rightSlot = buildSparkSvg(item.sparkline, sparkColor)
+                || (item.subtitle ? `<span class="market-subtitle">${esc(item.subtitle)}</span>` : "");
               return `
-                <div class="market-tile">
+                <div class="market-tile${hotCls}">
                   <div class="market-row-top">
                     <span class="market-label">${esc(item.label || item.symbol)}</span>
                     <span class="market-chg ${cls}">${chgText}</span>
@@ -1514,11 +1611,54 @@
                       <span class="market-price">${esc(formatPrice(item))}</span>
                       ${curLabel ? `<span class="market-cur">${curLabel}</span>` : ""}
                     </div>
-                    ${buildSparkSvg(item.sparkline, sparkColor)}
+                    ${rightSlot}
                   </div>
                 </div>
               `;
             }).join("");
+          };
+
+          if (animate && pages.length > 1) {
+            tilesEl.classList.add("fading");
+            setTimeout(() => {
+              applyDom();
+              tilesEl.classList.remove("fading");
+            }, 220);
+          } else {
+            applyDom();
+          }
+        }
+
+        function startRotation() {
+          if (rotateTimer) {
+            clearInterval(rotateTimer);
+            rotateTimer = null;
+          }
+          if (pages.length > 1) {
+            rotateTimer = setInterval(() => renderPage(pageIdx + 1, true), rotateMs);
+            state.timers.push(rotateTimer);
+          }
+        }
+
+        el.addEventListener("click", () => {
+          if (pages.length <= 1) return;
+          renderPage(pageIdx + 1, true);
+          startRotation();
+        });
+
+        async function refresh() {
+          try {
+            const res = await fetch(`/api/widgets/${encodeURIComponent(widget.id)}`, { cache: "no-store" });
+            if (!res.ok) return;
+            const data = await res.json();
+            const nextPages = Array.isArray(data.pages) && data.pages.length
+              ? data.pages
+              : (Array.isArray(data.items) && data.items.length ? [{ id: "default", title: "Рынки", items: data.items }] : []);
+            if (!nextPages.length) return;
+            const wasEmpty = pages.length === 0;
+            pages = nextPages;
+            renderPage(pageIdx, false);
+            if (wasEmpty || !rotateTimer) startRotation();
           } catch (_) {}
         }
 

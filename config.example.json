@@ -44,16 +44,51 @@
       "slot": "bottom",
       "enabled": true,
       "options": {
-        "symbols": [
-          { "symbol": "USDPLN=X", "label": "USD / PLN", "decimals": 3 },
-          { "symbol": "EURPLN=X", "label": "EUR / PLN", "decimals": 3 },
-          { "symbol": "^GSPC", "label": "S&P 500", "decimals": 0 },
-          { "symbol": "VWCE.DE", "label": "FTSE All-World", "decimals": 2 },
-          { "symbol": "BTC-USD", "label": "BTC", "decimals": 0, "currency": "USD" }
-        ],
         "refresh_min": 10,
+        "rotate_sec": 12,
+        "highlight_pct": 2.5,
         "range": "5d",
-        "sparkline": true
+        "sparkline": true,
+        "pages": [
+          {
+            "id": "core",
+            "title": "Мои",
+            "type": "symbols",
+            "symbols": [
+              { "symbol": "USDPLN=X", "label": "USD / PLN", "decimals": 3 },
+              { "symbol": "EURPLN=X", "label": "EUR / PLN", "decimals": 3 },
+              { "symbol": "^GSPC", "label": "S&P 500", "decimals": 0 },
+              { "symbol": "VWCE.DE", "label": "FTSE All-World", "decimals": 2 },
+              { "symbol": "BTC-USD", "label": "BTC", "decimals": 0, "currency": "USD" }
+            ]
+          },
+          {
+            "id": "gainers",
+            "title": "Топ роста",
+            "type": "screener",
+            "scr_id": "day_gainers",
+            "count": 5
+          },
+          {
+            "id": "losers",
+            "title": "Топ падения",
+            "type": "screener",
+            "scr_id": "day_losers",
+            "count": 5
+          },
+          {
+            "id": "macro",
+            "title": "Макро",
+            "type": "symbols",
+            "symbols": [
+              { "symbol": "GC=F", "label": "Золото", "decimals": 0 },
+              { "symbol": "BZ=F", "label": "Brent", "decimals": 2 },
+              { "symbol": "^IXIC", "label": "NASDAQ", "decimals": 0 },
+              { "symbol": "^VIX", "label": "VIX", "decimals": 2, "currency": "" },
+              { "symbol": "WIG20.WA", "label": "WIG20", "decimals": 0 }
+            ]
+          }
+        ]
       }
     }
   ]

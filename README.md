@@ -11,7 +11,7 @@ Configured via `data/config.json` (copied from `config.example.json` if absent):
 - **`radar`** — local ADS-B SVG radar with heading vectors and smooth keyed plane interpolation. Automatically detects `aircraft.json` from `dump1090`, `readsb`, or `fr24feed`, and falls back to animated demo flights until an SDR antenna is connected.
 - **`weather`** — Open-Meteo current conditions, sunrise/sunset, precipitation probability, daily min/max range bar, humidity, wind, and 5-day forecast with `localStorage` caching and offline status.
 - **`tasks`** — touch-friendly daily tasks on the frame (`/`) plus a mobile PWA task manager (`/tasks`) with priority (`!`), optional deadlines (`due_at`: date or date+time), quick presets, delete, and clear completed. Tasks that are overdue or due within **15 minutes** are highlighted, sorted to the top, and trigger an actionable banner on the frame (`Done` / `+1 h` snooze, muted in night mode). Persisted in `data/tasks.json`; previous days' completed tasks are automatically pruned. Isolated behind `/api/tasks` so external providers (Google Tasks, Todoist) can be plugged in later.
-- **`markets`** — compact bottom strip for FX, ETFs, indices, and crypto via Yahoo Finance (no API key required), with daily `%` change, 5-day SVG sparklines, and server-side disk caching.
+- **`markets`** — compact bottom strip with **multi-page rotation** (smooth fade, tap to switch) for FX, ETFs, indices, crypto, and movers via Yahoo Finance (no API key required): supports `symbols`, `screener` (`day_gainers`, `day_losers`, `most_actives`), and `trending` (`region`) pages, 5-day SVG sparklines, big-move highlights (`highlight_pct`), and server-side disk caching.
 
 Additional features:
 - **Automatic location & timezone** via the Pi's Wi-Fi public IP (`ipwho.is` → `ip-api.com` fallback, cached 12 h in `data/location_cache.json`; public IP is never exposed via `/api/config`).
@@ -45,16 +45,39 @@ Copy `config.example.json` to `data/config.json` to customize slots (`left`, `ri
   "slot": "bottom",
   "enabled": true,
   "options": {
-    "symbols": [
-      { "symbol": "USDPLN=X", "label": "USD / PLN", "decimals": 3 },
-      { "symbol": "EURPLN=X", "label": "EUR / PLN", "decimals": 3 },
-      { "symbol": "^GSPC", "label": "S&P 500", "decimals": 0 },
-      { "symbol": "VWCE.DE", "label": "FTSE All-World", "decimals": 2 },
-      { "symbol": "BTC-USD", "label": "BTC", "decimals": 0, "currency": "USD" }
-    ],
     "refresh_min": 10,
+    "rotate_sec": 12,
+    "highlight_pct": 2.5,
     "range": "5d",
-    "sparkline": true
+    "sparkline": true,
+    "pages": [
+      {
+        "id": "core",
+        "title": "Core",
+        "type": "symbols",
+        "symbols": [
+          { "symbol": "USDPLN=X", "label": "USD / PLN", "decimals": 3 },
+          { "symbol": "EURPLN=X", "label": "EUR / PLN", "decimals": 3 },
+          { "symbol": "^GSPC", "label": "S&P 500", "decimals": 0 },
+          { "symbol": "VWCE.DE", "label": "FTSE All-World", "decimals": 2 },
+          { "symbol": "BTC-USD", "label": "BTC", "decimals": 0, "currency": "USD" }
+        ]
+      },
+      { "id": "gainers", "title": "Gainers", "type": "screener", "scr_id": "day_gainers", "count": 5 },
+      { "id": "losers", "title": "Losers", "type": "screener", "scr_id": "day_losers", "count": 5 },
+      {
+        "id": "macro",
+        "title": "Macro",
+        "type": "symbols",
+        "symbols": [
+          { "symbol": "GC=F", "label": "Gold", "decimals": 0 },
+          { "symbol": "BZ=F", "label": "Brent", "decimals": 2 },
+          { "symbol": "^IXIC", "label": "NASDAQ", "decimals": 0 },
+          { "symbol": "^VIX", "label": "VIX", "decimals": 2, "currency": "" },
+          { "symbol": "WIG20.WA", "label": "WIG20", "decimals": 0 }
+        ]
+      }
+    ]
   }
 }
 ```

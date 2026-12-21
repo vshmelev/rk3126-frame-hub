@@ -138,13 +138,12 @@ class HubHandler(BaseHTTPRequestHandler):
 
     def _build_markets_response(self, widget: dict[str, Any] | None) -> dict[str, Any]:
         opts = (widget or {}).get("options") or {}
-        symbols = opts.get("symbols") or []
         ttl_min = float(opts.get("refresh_min", 10))
         chart_range = str(opts.get("range", "5d"))
         return MARKETS_SERVICE.get_quotes(
-            symbols=symbols,
             ttl_seconds=int(ttl_min * 60),
             chart_range=chart_range,
+            options=opts,
         )
 
     def do_HEAD(self) -> None:

@@ -1,4 +1,4 @@
-"""Markets widget backend (FX, ETFs, indices, crypto via Yahoo Finance)."""
+"""Markets widget backend: configurable multi-page quotes, screeners & trends via Yahoo Finance."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_TTL_SECONDS = 10 * 60
+UA = "Mozilla/5.0 (compatible; rk3126-frame-hub/1.0)"
 
 
 def normalize_symbol_entry(item: Any) -> dict[str, Any]:
@@ -25,13 +26,30 @@ def normalize_symbol_entry(item: Any) -> dict[str, Any]:
             "symbol": sym,
             "label": str(item.get("label") or sym).strip(),
             "decimals": item.get("decimals"),
-            "currency": item.get("currency"),
+            "currency": item["currency"] if "currency" in item else None,
         }
     return {"symbol": "", "label": "", "decimals": None, "currency": None}
 
 
+def _short_company_name(raw: Any) -> str:
+    if not raw:
+        return ""
+    name = str(raw).strip()
+    for suffix in (
+        ", Inc.", " Inc.", " Inc", " Corporation", " Corp.", " Corp",
+        " Company", " Co.", " Limited", " Ltd.", " Ltd", " PLC", " plc",
+        " Group", " Holdings", " Biosciences", " Therapeutics", " N.V.", " S.A.",
+    ):
+        if name.endswith(suffix) and len(name) > len(suffix) + 2:
+            name = name[: -len(suffix)].rstrip(", ")
+            break
+    if len(name) > 16:
+        name = name[:15].rstrip() + "…"
+    return name
+
+
 class MarketsService:
-    """Fetches quotes & compact sparklines from Yahoo Finance with disk cache."""
+    """Fetches multi-page market data from Yahoo Finance with disk caching."""
 
     def __init__(self, cache_path: Path) -> None:
         self.cache_path = cache_path
@@ -65,16 +83,18 @@ class MarketsService:
         except Exception:
             pass
 
-    def _fetch_one(self, entry: dict[str, Any], chart_range: str = "5d") -> dict[str, Any] | None:
+    def _http_json(self, url: str, timeout: float = 6.0) -> dict[str, Any]:
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="ignore"))
+
+    def _fetch_chart_item(self, entry: dict[str, Any], chart_range: str = "5d") -> dict[str, Any] | None:
         sym = entry["symbol"]
         if not sym:
             return None
         encoded = urllib.parse.quote(sym, safe="")
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?interval=1d&range={urllib.parse.quote(chart_range)}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; rk3126-frame-hub/1.0)"})
-        with urllib.request.urlopen(req, timeout=6.0) as resp:
-            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
-
+        payload = self._http_json(url)
         results = (payload.get("chart") or {}).get("result") or []
         if not results:
             return None
@@ -95,16 +115,12 @@ class MarketsService:
         ]
         closes = [round(c, 4) for _, c in points]
 
-        # Compute daily % change cleanly (avoid using 5d chartPreviousClose)
         prev_close = meta.get("previousClose")
         if prev_close is None and len(points) >= 2:
             last_dt = datetime.fromtimestamp(points[-1][0], tz=timezone.utc).date()
             mkt_ts = meta.get("regularMarketTime")
             mkt_dt = datetime.fromtimestamp(int(mkt_ts), tz=timezone.utc).date() if mkt_ts else last_dt
-            if last_dt == mkt_dt:
-                prev_close = points[-2][1]
-            else:
-                prev_close = points[-1][1]
+            prev_close = points[-2][1] if last_dt == mkt_dt else points[-1][1]
         elif prev_close is None:
             prev_close = meta.get("chartPreviousClose")
 
@@ -112,31 +128,97 @@ class MarketsService:
         if prev_close and float(prev_close) != 0.0:
             change_pct = ((price_f - float(prev_close)) / float(prev_close)) * 100.0
 
-        # Ensure sparkline ends with current live price
         spark = closes[-8:]
         if not spark or abs(spark[-1] - price_f) > 1e-6:
             spark = (spark + [round(price_f, 4)])[-9:]
 
+        currency = entry["currency"] if entry["currency"] is not None else (meta.get("currency") or "")
         return {
             "symbol": sym,
             "label": entry["label"],
+            "subtitle": "",
             "price": price_f,
-            "currency": entry["currency"] or meta.get("currency") or "",
+            "currency": currency,
             "decimals": entry["decimals"],
             "change_pct": round(change_pct, 2) if change_pct is not None else None,
             "sparkline": spark,
+            "market_state": meta.get("marketState") or "",
             "ok": True,
         }
 
+    def _fetch_screener_items(self, scr_id: str, count: int = 5) -> list[dict[str, Any]]:
+        count = max(1, min(int(count), 8))
+        url = (
+            "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved"
+            f"?scrIds={urllib.parse.quote(scr_id, safe='')}&count={count}"
+        )
+        payload = self._http_json(url)
+        results = (payload.get("finance") or {}).get("result") or []
+        if not results:
+            return []
+        raw_quotes = results[0].get("quotes") or []
+        items: list[dict[str, Any]] = []
+        for q in raw_quotes[:count]:
+            price = q.get("regularMarketPrice")
+            if price is None:
+                continue
+            chg = q.get("regularMarketChangePercent")
+            items.append({
+                "symbol": str(q.get("symbol") or "").strip(),
+                "label": str(q.get("symbol") or "").strip(),
+                "subtitle": _short_company_name(q.get("shortName") or q.get("longName")),
+                "price": float(price),
+                "currency": str(q.get("currency") or ""),
+                "decimals": 2 if float(price) < 500 else 0,
+                "change_pct": round(float(chg), 2) if chg is not None else None,
+                "sparkline": [],
+                "market_state": str(q.get("marketState") or ""),
+                "ok": True,
+            })
+        return items
+
+    def _fetch_trending_items(self, region: str = "US", count: int = 5, chart_range: str = "5d") -> list[dict[str, Any]]:
+        count = max(1, min(int(count), 8))
+        url = f"https://query1.finance.yahoo.com/v1/finance/trending/{urllib.parse.quote(region, safe='')}?count={count}"
+        payload = self._http_json(url)
+        results = (payload.get("finance") or {}).get("result") or []
+        if not results:
+            return []
+        quotes = results[0].get("quotes") or []
+        items: list[dict[str, Any]] = []
+        for q in quotes[:count]:
+            sym = str(q.get("symbol") or "").strip()
+            if not sym:
+                continue
+            try:
+                it = self._fetch_chart_item({"symbol": sym, "label": sym, "decimals": None, "currency": None}, chart_range)
+                if it is not None:
+                    items.append(it)
+            except Exception:
+                continue
+        return items
+
+    def _normalize_pages(self, options: dict[str, Any]) -> list[dict[str, Any]]:
+        raw_pages = options.get("pages")
+        if isinstance(raw_pages, list) and raw_pages:
+            return [p for p in raw_pages if isinstance(p, dict) and p.get("enabled", True)]
+        # Backwards compatibility with legacy flat options.symbols
+        legacy_symbols = options.get("symbols") or []
+        if legacy_symbols:
+            return [{"id": "default", "title": "Рынки", "type": "symbols", "symbols": legacy_symbols}]
+        return []
+
     def get_quotes(
         self,
-        symbols: list[Any],
+        symbols: list[Any] | None = None,
         ttl_seconds: int = DEFAULT_TTL_SECONDS,
         chart_range: str = "5d",
+        options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        entries = [normalize_symbol_entry(s) for s in symbols]
-        entries = [e for e in entries if e["symbol"]]
-        sig = json.dumps({"s": [e["symbol"] for e in entries], "l": [e["label"] for e in entries], "r": chart_range})
+        opts = options if isinstance(options, dict) else {"symbols": symbols or [], "range": chart_range}
+        chart_range = str(opts.get("range") or chart_range or "5d")
+        pages_cfg = self._normalize_pages(opts)
+        sig = json.dumps({"pages": pages_cfg, "range": chart_range}, sort_keys=True, ensure_ascii=False)
 
         with self.lock:
             now = time.time()
@@ -148,46 +230,91 @@ class MarketsService:
             if fresh:
                 return dict(self._cache, stale=False)
 
-            prev_items = {
-                item["symbol"]: item
-                for item in (self._cache.get("items") or [])
-                if isinstance(item, dict) and item.get("symbol")
+            prev_pages = {
+                p.get("id"): p
+                for p in (self._cache.get("pages") or [])
+                if isinstance(p, dict) and p.get("id")
             }
 
-            items: list[dict[str, Any]] = []
+            result_pages: list[dict[str, Any]] = []
             any_live = False
             any_error = False
-            for entry in entries:
-                try:
-                    fetched = self._fetch_one(entry, chart_range=chart_range)
-                    if fetched is not None:
-                        items.append(fetched)
-                        any_live = True
-                        continue
-                except Exception:
-                    pass
 
-                any_error = True
-                if entry["symbol"] in prev_items:
-                    fallback = dict(prev_items[entry["symbol"]])
-                    fallback["label"] = entry["label"]
-                    fallback["decimals"] = entry["decimals"]
-                    fallback["stale"] = True
-                    items.append(fallback)
-                else:
-                    items.append({
-                        "symbol": entry["symbol"],
-                        "label": entry["label"],
-                        "price": None,
-                        "currency": entry["currency"] or "",
-                        "decimals": entry["decimals"],
-                        "change_pct": None,
-                        "sparkline": [],
-                        "ok": False,
+            for idx, p_cfg in enumerate(pages_cfg):
+                pid = str(p_cfg.get("id") or f"page-{idx}")
+                title = str(p_cfg.get("title") or pid)
+                ptype = str(p_cfg.get("type") or "symbols")
+                items: list[dict[str, Any]] = []
+                page_live = False
+
+                try:
+                    if ptype == "screener":
+                        scr_id = str(p_cfg.get("scr_id") or "day_gainers")
+                        count = int(p_cfg.get("count", 5))
+                        items = self._fetch_screener_items(scr_id, count=count)
+                        page_live = bool(items)
+                    elif ptype == "trending":
+                        region = str(p_cfg.get("region") or "US")
+                        count = int(p_cfg.get("count", 5))
+                        items = self._fetch_trending_items(region=region, count=count, chart_range=chart_range)
+                        page_live = bool(items)
+                    else:
+                        prev_map = {
+                            it["symbol"]: it
+                            for it in ((prev_pages.get(pid) or {}).get("items") or [])
+                            if isinstance(it, dict) and it.get("symbol")
+                        }
+                        for raw_sym in (p_cfg.get("symbols") or []):
+                            entry = normalize_symbol_entry(raw_sym)
+                            if not entry["symbol"]:
+                                continue
+                            try:
+                                fetched = self._fetch_chart_item(entry, chart_range=chart_range)
+                                if fetched is not None:
+                                    items.append(fetched)
+                                    page_live = True
+                                    continue
+                            except Exception:
+                                pass
+                            any_error = True
+                            if entry["symbol"] in prev_map:
+                                fb = dict(prev_map[entry["symbol"]])
+                                fb["label"] = entry["label"]
+                                fb["decimals"] = entry["decimals"]
+                                fb["stale"] = True
+                                items.append(fb)
+                            else:
+                                items.append({
+                                    "symbol": entry["symbol"],
+                                    "label": entry["label"],
+                                    "subtitle": "",
+                                    "price": None,
+                                    "currency": entry["currency"] or "",
+                                    "decimals": entry["decimals"],
+                                    "change_pct": None,
+                                    "sparkline": [],
+                                    "ok": False,
+                                })
+                except Exception:
+                    any_error = True
+
+                if page_live:
+                    any_live = True
+                elif not items and pid in prev_pages:
+                    items = list(prev_pages[pid].get("items") or [])
+
+                if items:
+                    result_pages.append({
+                        "id": pid,
+                        "title": title,
+                        "type": ptype,
+                        "items": items,
                     })
 
+            first_items = result_pages[0]["items"] if result_pages else []
             result = {
-                "items": items,
+                "pages": result_pages,
+                "items": first_items,  # backwards compatibility
                 "provider": "yahoo",
                 "range": chart_range,
                 "updated_at": int(now),
