@@ -106,7 +106,7 @@
     }
 
     body[data-theme="night"] .clock-seconds,
-    body[data-theme="night"] .radar-sweep {
+    body[data-theme="night"] .radar-sweep-layer {
       display: none;
     }
     body[data-theme="night"] .weather-icon svg,
@@ -304,28 +304,66 @@
       position: relative;
     }
 
-    .radar-svg {
-      width: 100%;
+    .radar-box {
+      position: relative;
       height: 100%;
       max-height: 450px;
       max-width: 450px;
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Pure GPU-composited disk + sweep behind the SVG (no SVG clip-path repaint) */
+    .radar-disk-bg {
+      position: absolute;
+      width: 88%;
+      height: 88%;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(108, 180, 255, 0.08) 0%, transparent 72%),
+        var(--radar-bg);
+      overflow: hidden;
+      pointer-events: none;
       transform: translateZ(0);
     }
 
+    .radar-sweep-layer {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(
+        from 0deg,
+        rgba(108, 180, 255, 0) 0deg,
+        rgba(108, 180, 255, 0) 300deg,
+        rgba(108, 180, 255, 0.14) 354deg,
+        rgba(108, 180, 255, 0.34) 359deg,
+        rgba(108, 180, 255, 0) 360deg
+      );
+      will-change: transform;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      transform: translate3d(0, 0, 0);
+      animation: sweepSpin 8s linear infinite;
+    }
+
+    .radar-svg {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
     @keyframes sweepSpin {
-      from { transform: rotate(0deg); }
-      to   { transform: rotate(360deg); }
+      from { transform: rotate3d(0, 0, 1, 0deg); }
+      to   { transform: rotate3d(0, 0, 1, 360deg); }
     }
 
     @keyframes pulseRing {
       0%   { transform: scale(0.75); opacity: 0.8; }
       100% { transform: scale(2.15); opacity: 0; }
-    }
-
-    .radar-sweep {
-      transform-origin: 200px 200px;
-      will-change: transform;
-      animation: sweepSpin 10s linear infinite;
     }
 
     .plane-node {
@@ -791,60 +829,42 @@
         </div>
 
         <div class="radar-stage">
-          <svg class="radar-svg" id="radar-svg" viewBox="0 0 400 400" role="img" aria-label="Карта радара">
-            <defs>
-              <radialGradient id="radarFill" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="rgba(108,180,255,0.08)" />
-                <stop offset="100%" stop-color="rgba(7,16,30,0.0)" />
-              </radialGradient>
-              <linearGradient id="sweepGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="rgba(108,180,255,0)" />
-                <stop offset="100%" stop-color="rgba(108,180,255,0.28)" />
-              </linearGradient>
-              <clipPath id="radarClip">
-                <circle cx="200" cy="200" r="176" />
-              </clipPath>
-            </defs>
+          <div class="radar-box">
+            <div class="radar-disk-bg" aria-hidden="true">
+              <div class="radar-sweep-layer"></div>
+            </div>
+            <svg class="radar-svg" id="radar-svg" viewBox="0 0 400 400" role="img" aria-label="Карта радара">
+              <!-- Outer ring border -->
+              <circle cx="200" cy="200" r="176" fill="none" stroke="var(--radar-ring)" stroke-width="1.5" />
 
-            <!-- Disk background -->
-            <circle cx="200" cy="200" r="176" fill="var(--radar-bg)" stroke="var(--radar-ring)" stroke-width="1.5" />
-            <circle cx="200" cy="200" r="176" fill="url(#radarFill)" />
+              <!-- Crosshairs -->
+              <line x1="200" y1="24" x2="200" y2="376" stroke="var(--radar-grid)" stroke-width="1" stroke-dasharray="4 6" />
+              <line x1="24" y1="200" x2="376" y2="200" stroke="var(--radar-grid)" stroke-width="1" stroke-dasharray="4 6" />
 
-            <!-- Crosshairs -->
-            <line x1="200" y1="24" x2="200" y2="376" stroke="var(--radar-grid)" stroke-width="1" stroke-dasharray="4 6" />
-            <line x1="24" y1="200" x2="376" y2="200" stroke="var(--radar-grid)" stroke-width="1" stroke-dasharray="4 6" />
+              <!-- Range rings (30 / 60 / 100 km of 110 km) -->
+              <circle cx="200" cy="200" r="48" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
+              <circle cx="200" cy="200" r="96" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
+              <circle cx="200" cy="200" r="160" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
 
-            <!-- Range rings (30 / 60 / 100 km of 110 km) -->
-            <circle cx="200" cy="200" r="48" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
-            <circle cx="200" cy="200" r="96" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
-            <circle cx="200" cy="200" r="160" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
+              <!-- Range labels -->
+              <text x="205" y="156" fill="var(--text-muted)" font-size="11">30 км</text>
+              <text x="205" y="108" fill="var(--text-muted)" font-size="11">60 км</text>
+              <text x="205" y="46" fill="var(--text-muted)" font-size="11">100 км</text>
 
-            <!-- Range labels -->
-            <text x="205" y="156" fill="var(--text-muted)" font-size="11">30 км</text>
-            <text x="205" y="108" fill="var(--text-muted)" font-size="11">60 км</text>
-            <text x="205" y="46" fill="var(--text-muted)" font-size="11">100 км</text>
+              <!-- Cardinal directions -->
+              <text x="200" y="16" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">С</text>
+              <text x="200" y="394" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">Ю</text>
+              <text x="11" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">З</text>
+              <text x="389" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">В</text>
 
-            <!-- Cardinal directions -->
-            <text x="200" y="16" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">С</text>
-            <text x="200" y="394" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">Ю</text>
-            <text x="11" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">З</text>
-            <text x="389" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">В</text>
+              <!-- Dynamic aircraft layer -->
+              <g id="radar-planes"></g>
 
-            <!-- Sweep beam -->
-            <g clip-path="url(#radarClip)">
-              <g class="radar-sweep">
-                <path d="M200,200 L200,24 A176,176 0 0,1 324,75 Z" fill="url(#sweepGrad)" opacity="0.55" />
-                <line x1="200" y1="200" x2="200" y2="24" stroke="var(--radar-sweep)" stroke-width="1.5" />
-              </g>
-            </g>
-
-            <!-- Dynamic aircraft layer -->
-            <g id="radar-planes"></g>
-
-            <!-- Home marker (Wrocław) -->
-            <circle cx="200" cy="200" r="4.5" fill="var(--accent)" />
-            <circle cx="200" cy="200" r="8" fill="none" stroke="var(--accent)" stroke-width="1.2" opacity="0.55" />
-          </svg>
+              <!-- Home marker (center) -->
+              <circle cx="200" cy="200" r="4.5" fill="var(--accent)" />
+              <circle cx="200" cy="200" r="8" fill="none" stroke="var(--accent)" stroke-width="1.2" opacity="0.55" />
+            </svg>
+          </div>
         </div>
 
         <div class="radar-footer">
