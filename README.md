@@ -1,45 +1,46 @@
-# Wozinsky WRC-32 Photo Frame Hub (Raspberry Pi 4)
+# rk3126-frame-hub
 
-Лёгкий локальный дашборд для цифровой фоторамки **Wozinsky WRC-32** (`1280×800`, Rockchip RK3126, Android 6.0.1, Frameo + Fully Kiosk Browser), работающий с **Raspberry Pi 4** без внешних фреймворков и pip-зависимостей (только стандартная библиотека Python 3).
+Lightweight local dashboard for **Wozinsky WRC-32** and similar **Rockchip RK3126 / Android 6.0.1 / Frameo** digital photo frames (`1280×800`), powered by a **Raspberry Pi 4** using only the Python 3 standard library (no npm, pip, or heavy frameworks).
 
-![Дашборд (дневной режим)](docs/dashboard.png)
+![Dashboard (day mode)](docs/dashboard.png)
 
-## Возможности
+## Features
 
-- **Автоопределение местоположения и часового пояса** по внешнему IP домашнего Wi-Fi (`ipwho.is` → fallback `ip-api.com`, кэш на 12 ч в `data/location_cache.json`, публичный IP наружу в API не отдаётся). Используется сразу для часов, даты, погоды и центра радара; можно переопределить переменными окружения.
-- **Часы и дата** + авторежим **День / Ночь** (`22:30–07:00`) и ручной переключатель `Авто / День / Ночь` (сохраняется в `localStorage`).
-- **Погода** через Open-Meteo API: текущая температура, условия, восход/закат, вероятность осадков, ощущаемая, мин/макс со шкалой, влажность, ветер и прогноз на 5 дней. Есть кэш в `localStorage` и офлайн-индикатор.
-- **Локальный SVG-радар ADS-B**: автоматически подхватывает `aircraft.json` от `dump1090` / `readsb` / `fr24feed` (при отсутствии приёмника показывает демо-орбиты).
-- **Задачи на день**:
-  - На рамке (`/`) — отметка выполнения тачем.
-  - На телефоне (`/tasks`) — мобильный интерфейс (добавление, приоритет `!`, удаление, очистка выполненных, PWA manifest).
-  - Данные хранятся в `data/tasks.json`, выполненные за прошлые дни очищаются автоматически.
-- **Защита матрицы 24/7**: плавное смещение контента на ±3 px каждые 15 минут.
+- **Automatic location & timezone** via the Raspberry Pi's Wi-Fi public IP (`ipwho.is` with `ip-api.com` fallback, cached for 12 hours in `data/location_cache.json`; the public IP is never exposed by `/api/config`). Drives the clock, date, weather forecast, city label, and radar center — all overridable via environment variables.
+- **Clock & date** with automatic **Day / Night** dimming (`22:30–07:00`) and a manual `Auto / Day / Night` toggle (persisted in `localStorage`).
+- **Weather** via Open-Meteo API: current temperature, conditions, sunrise/sunset, precipitation probability, feels-like, daily min/max range bar, humidity, wind speed, and 5-day forecast with `localStorage` caching and an offline indicator.
+- **Local ADS-B SVG radar**: automatically detects `aircraft.json` from `dump1090`, `readsb`, or `fr24feed` (falls back to animated demo flights until an SDR antenna is connected).
+- **Daily tasks**:
+  - Frame view (`/`) — touch-friendly checkboxes.
+  - Phone view (`/tasks`) — mobile web UI with priority toggle (`!`), delete, clear completed, and PWA manifest for adding to the home screen.
+  - Persisted in `data/tasks.json`; completed tasks from previous days are automatically pruned.
+  - Isolated behind `/api/tasks` so external providers (e.g., Google Tasks, Todoist) can be plugged in later.
+- **24/7 panel protection**: subtle ±3 px drift every 15 minutes to reduce image retention.
 
-## Файлы
+## Project Files
 
-- `server.py` — HTTP-сервер (`0.0.0.0:8081`) и REST API (`/api/tasks`, `/api/radar`, `/api/health`).
-- `index.html` — основной дашборд для рамки (`1280×800`).
-- `tasks.html` — мобильная страница задач (`/tasks`).
-- `manifest.webmanifest` — манифест для добавления `/tasks` на экран телефона.
+- `server.py` — HTTP server (`0.0.0.0:8081`) and REST API (`/api/config`, `/api/tasks`, `/api/radar`, `/api/health`).
+- `index.html` — main `1280×800` frame dashboard UI.
+- `tasks.html` — mobile task manager UI (`/tasks`).
+- `manifest.webmanifest` — PWA manifest for `/tasks`.
 
-## Запуск на Raspberry Pi
+## Running on Raspberry Pi
 
 ```bash
 mkdir -p ~/frame-hub/data
-# скопировать server.py, index.html, tasks.html, manifest.webmanifest в ~/frame-hub/
+# copy server.py, index.html, tasks.html, manifest.webmanifest to ~/frame-hub/
 python3 ~/frame-hub/server.py
 ```
 
-Порт по умолчанию: **`8081`** (порт `8080` оставлен свободным для `dump1090`).
+Default port is **`8081`** so port `8080` stays free for `dump1090`.
 
-### Автозапуск (`systemd --user`)
+### Auto-start (`systemd --user`)
 
-`~/.config/systemd/user/frame-hub.service`:
+Create `~/.config/systemd/user/frame-hub.service`:
 
 ```ini
 [Unit]
-Description=Wroclaw Photo Frame Hub (port 8081)
+Description=RK3126 Photo Frame Hub (port 8081)
 After=network-online.target
 
 [Service]
@@ -53,18 +54,26 @@ RestartSec=3
 WantedBy=default.target
 ```
 
+Enable lingering and start the service:
+
 ```bash
 loginctl enable-linger "$USER"
 systemctl --user daemon-reload
 systemctl --user enable --now frame-hub.service
 ```
 
-## Переменные окружения
+## Environment Variables
 
-- `FRAME_HUB_HOST` (по умолчанию `0.0.0.0`)
-- `FRAME_HUB_PORT` (по умолчанию `8081`)
-- `FRAME_HUB_LAT` / `FRAME_HUB_LON` — явные координаты (если не заданы, определяются автоматически по IP Wi-Fi)
-- `FRAME_HUB_CITY` — переопределение отображаемого названия города
-- `FRAME_HUB_TZ` — переопределение IANA-часового пояса (например, `Europe/Warsaw`)
-- `FRAME_HUB_LANG` — язык названия города из геолокации (по умолчанию `ru`)
-- `FRAME_HUB_RADAR_KM` — радиус радара в км (по умолчанию `110.0`)
+- `FRAME_HUB_HOST` — bind address (default `0.0.0.0`)
+- `FRAME_HUB_PORT` — HTTP port (default `8081`)
+- `FRAME_HUB_LAT` / `FRAME_HUB_LON` — explicit latitude/longitude (auto-detected if unset)
+- `FRAME_HUB_CITY` — override displayed city name
+- `FRAME_HUB_TZ` — override IANA timezone (e.g. `Europe/Warsaw`)
+- `FRAME_HUB_LANG` — language for city name from IP geolocation (default `ru`)
+- `FRAME_HUB_RADAR_KM` — radar range in kilometers (default `110.0`)
+
+## Device Setup Notes (Wozinsky WRC-32)
+
+- Android 6.0.1 (`rk312x`), `1280×800`, WebView 107.
+- Runs inside **Fully Kiosk Browser** (with `Kiosk Mode` + `Disable Home Button` enabled and set as the default `ALWAYS` Home app so it launches automatically on boot without touching or disabling Frameo).
+- Point Fully Kiosk `Start URL` to `http://<pi-ip>:8081`.
