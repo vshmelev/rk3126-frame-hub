@@ -33,7 +33,7 @@
       padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
       max-width: 560px;
       margin: 0 auto;
     }
@@ -46,11 +46,7 @@
       padding-top: 4px;
     }
 
-    h1 {
-      font-size: 1.5rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
 
     .sync-link {
       color: var(--accent);
@@ -72,10 +68,7 @@
       gap: 10px;
     }
 
-    .add-row {
-      display: flex;
-      gap: 8px;
-    }
+    .add-row { display: flex; gap: 8px; }
 
     .add-input {
       flex: 1;
@@ -89,9 +82,7 @@
       font-size: 1rem;
       outline: none;
     }
-    .add-input:focus {
-      border-color: var(--accent);
-    }
+    .add-input:focus { border-color: var(--accent); }
 
     .prio-btn {
       width: 46px;
@@ -109,6 +100,44 @@
       color: var(--warm);
     }
 
+    .due-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .due-chip {
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--muted);
+      font: inherit;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .due-chip.active {
+      border-color: var(--accent);
+      background: rgba(108, 180, 255, 0.16);
+      color: var(--text);
+    }
+
+    .due-inputs {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 8px;
+    }
+    .due-inputs input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      color: var(--text);
+      font: inherit;
+      font-size: 0.9rem;
+      color-scheme: dark;
+      min-width: 0;
+    }
+
     .submit-btn {
       width: 100%;
       padding: 12px;
@@ -121,9 +150,7 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .submit-btn:active {
-      opacity: 0.85;
-    }
+    .submit-btn:active { opacity: 0.85; }
 
     .section-title {
       font-size: 0.78rem;
@@ -136,28 +163,28 @@
       padding: 0 4px;
     }
 
-    .list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
+    .list { display: flex; flex-direction: column; gap: 8px; }
 
     .task {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 11px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-left: 3px solid transparent;
       border-radius: 14px;
       padding: 12px;
     }
-    .task.priority {
+    .task.priority { border-left-color: var(--warm); }
+    .task.soon {
       border-left-color: var(--warm);
+      background: rgba(255, 190, 107, 0.06);
     }
-    .task.done {
-      opacity: 0.55;
+    .task.overdue {
+      border-left-color: var(--danger);
+      background: rgba(255, 126, 117, 0.07);
     }
+    .task.done { opacity: 0.55; background: var(--surface); border-left-color: transparent; }
 
     .check-btn {
       width: 28px;
@@ -172,29 +199,67 @@
       cursor: pointer;
       color: #071018;
     }
-    .task.priority .check-btn {
-      border-color: var(--warm);
-    }
-    .task.done .check-btn {
-      background: var(--ok);
-      border-color: var(--ok);
+    .task.priority .check-btn,
+    .task.soon .check-btn { border-color: var(--warm); }
+    .task.overdue .check-btn { border-color: var(--danger); }
+    .task.done .check-btn { background: var(--ok); border-color: var(--ok); }
+
+    .task-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
 
     .task-text {
-      flex: 1;
-      min-width: 0;
       font-size: 1rem;
       line-height: 1.3;
       word-break: break-word;
     }
-    .task.done .task-text {
-      text-decoration: line-through;
+    .task.done .task-text { text-decoration: line-through; color: var(--muted); }
+
+    .task-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .due-badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.06);
       color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .due-badge.soon {
+      background: rgba(255, 190, 107, 0.16);
+      color: var(--warm);
+    }
+    .due-badge.overdue {
+      background: rgba(255, 126, 117, 0.18);
+      color: var(--danger);
+    }
+
+    .snooze-btn {
+      font: inherit;
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      cursor: pointer;
     }
 
     .icon-btn {
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       border-radius: 10px;
       border: 1px solid transparent;
       background: transparent;
@@ -203,35 +268,12 @@
       cursor: pointer;
       flex-shrink: 0;
     }
-    .icon-btn.prio.active {
-      color: var(--warm);
-    }
-    .icon-btn.del:active {
-      color: var(--danger);
-      background: rgba(255, 126, 117, 0.12);
-    }
+    .icon-btn.prio.active { color: var(--warm); }
+    .icon-btn.del:active { color: var(--danger); background: rgba(255, 126, 117, 0.12); }
 
-    .clear-btn {
-      background: none;
-      border: none;
-      color: var(--accent);
-      font: inherit;
-      font-size: 0.8rem;
-      cursor: pointer;
-    }
-
-    .empty {
-      text-align: center;
-      color: var(--muted);
-      padding: 20px 10px;
-      font-size: 0.95rem;
-    }
-    .status {
-      font-size: 0.8rem;
-      color: var(--muted);
-      text-align: center;
-      padding-top: 6px;
-    }
+    .clear-btn { background: none; border: none; color: var(--accent); font: inherit; font-size: 0.8rem; cursor: pointer; }
+    .empty { text-align: center; color: var(--muted); padding: 20px 10px; font-size: 0.95rem; }
+    .status { font-size: 0.8rem; color: var(--muted); text-align: center; padding-top: 6px; }
   </style>
 </head>
 <body>
@@ -242,14 +284,29 @@
 
   <form class="add-form" id="add-form">
     <div class="add-row">
-      <input class="add-input" id="task-input" type="text" maxlength="140" placeholder="Новая задача на сегодня…" autocomplete="off" />
+      <input class="add-input" id="task-input" type="text" maxlength="140" placeholder="Новая задача…" autocomplete="off" />
       <button class="prio-btn" id="prio-toggle" type="button" title="Отметить как важную">!</button>
     </div>
+
+    <div class="due-chips" id="due-chips">
+      <button type="button" class="due-chip active" data-preset="none">Без срока</button>
+      <button type="button" class="due-chip" data-preset="+1h">+1 ч</button>
+      <button type="button" class="due-chip" data-preset="today18">Сегодня 18:00</button>
+      <button type="button" class="due-chip" data-preset="today">Сегодня</button>
+      <button type="button" class="due-chip" data-preset="tomorrow">Завтра</button>
+    </div>
+
+    <div class="due-inputs">
+      <input id="due-date" type="date" aria-label="Дата дедлайна" />
+      <input id="due-time" type="time" aria-label="Время дедлайна" />
+    </div>
+
     <button class="submit-btn" type="submit">Добавить</button>
   </form>
 
   <div class="section-title">
     <span>Активные (<span id="open-count">0</span>)</span>
+    <span id="overdue-summary" style="color: var(--danger); display:none;"></span>
   </div>
   <div class="list" id="open-list"></div>
 
@@ -266,11 +323,58 @@
   <script>
     const inputEl = document.getElementById("task-input");
     const prioBtn = document.getElementById("prio-toggle");
+    const dueDateEl = document.getElementById("due-date");
+    const dueTimeEl = document.getElementById("due-time");
     const openListEl = document.getElementById("open-list");
     const doneListEl = document.getElementById("done-list");
     const doneSectionEl = document.getElementById("done-section");
+    const overdueSummaryEl = document.getElementById("overdue-summary");
     const statusEl = document.getElementById("status");
+
     let newPriority = false;
+    const SOON_MS = 15 * 60 * 1000;
+
+    function pad(n) { return String(n).padStart(2, "0"); }
+    function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+    function toTimeStr(d) { return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+
+    function setActiveChip(name) {
+      document.querySelectorAll(".due-chip").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-preset") === name);
+      });
+    }
+
+    document.querySelectorAll(".due-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const preset = btn.getAttribute("data-preset");
+        const now = new Date();
+        if (preset === "none") {
+          dueDateEl.value = "";
+          dueTimeEl.value = "";
+        } else if (preset === "+1h") {
+          const t = new Date(now.getTime() + 60 * 60 * 1000);
+          dueDateEl.value = toDateStr(t);
+          dueTimeEl.value = toTimeStr(t);
+        } else if (preset === "today18") {
+          dueDateEl.value = toDateStr(now);
+          dueTimeEl.value = "18:00";
+        } else if (preset === "today") {
+          dueDateEl.value = toDateStr(now);
+          dueTimeEl.value = "";
+        } else if (preset === "tomorrow") {
+          const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+          dueDateEl.value = toDateStr(t);
+          dueTimeEl.value = "";
+        }
+        setActiveChip(preset);
+      });
+    });
+
+    dueDateEl.addEventListener("input", () => setActiveChip(dueDateEl.value ? "" : "none"));
+    dueTimeEl.addEventListener("input", () => {
+      if (dueTimeEl.value && !dueDateEl.value) dueDateEl.value = toDateStr(new Date());
+      setActiveChip("");
+    });
 
     prioBtn.addEventListener("click", () => {
       newPriority = !newPriority;
@@ -278,18 +382,79 @@
     });
 
     function esc(s) {
-      return s.replace(/[&<>"']/g, (c) => ({
+      return String(s).replace(/[&<>"']/g, (c) => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
       }[c]));
     }
 
+    function formatSpan(absMin) {
+      if (absMin < 1) return "сейчас";
+      if (absMin < 60) return `${Math.round(absMin)} мин`;
+      const h = Math.floor(absMin / 60);
+      const m = Math.round(absMin % 60);
+      if (h < 24) return m > 0 ? `${h} ч ${m} мин` : `${h} ч`;
+      const d = Math.floor(h / 24);
+      return `${d} дн`;
+    }
+
+    function getDueInfo(dueAt, isDone) {
+      if (!dueAt) return null;
+      const hasTime = dueAt.includes("T");
+      const target = hasTime
+        ? new Date(dueAt.slice(0, 16))
+        : new Date(`${dueAt.slice(0, 10)}T23:59:59`);
+      if (Number.isNaN(target.getTime())) return null;
+
+      const now = new Date();
+      const diffMs = target.getTime() - now.getTime();
+      const diffMin = diffMs / 60000;
+      const todayStr = toDateStr(now);
+      const dueDateStr = dueAt.slice(0, 10);
+      const tom = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const tomStr = toDateStr(tom);
+      const timeLabel = hasTime ? dueAt.slice(11, 16) : "";
+
+      if (isDone) {
+        return {
+          status: "done",
+          text: timeLabel ? `${dueDateStr === todayStr ? "" : dueDateStr + " "}${timeLabel}` : (dueDateStr === todayStr ? "сегодня" : dueDateStr),
+        };
+      }
+      if (diffMs < 0) {
+        return { status: "overdue", text: `просрочено ${formatSpan(Math.abs(diffMin))}` };
+      }
+      if (diffMs <= SOON_MS) {
+        return { status: "soon", text: diffMin < 1 ? "прямо сейчас" : `через ${Math.ceil(diffMin)} мин` };
+      }
+      if (dueDateStr === todayStr) {
+        return { status: "scheduled", text: timeLabel ? `до ${timeLabel}` : "сегодня" };
+      }
+      if (dueDateStr === tomStr) {
+        return { status: "scheduled", text: timeLabel ? `завтра ${timeLabel}` : "завтра" };
+      }
+      const [, mm, dd] = dueDateStr.split("-");
+      return { status: "scheduled", text: timeLabel ? `${dd}.${mm} ${timeLabel}` : `${dd}.${mm}` };
+    }
+
     function taskHtml(t) {
+      const due = getDueInfo(t.due_at, t.done);
+      const stateCls = t.done ? " done" : (due && (due.status === "overdue" || due.status === "soon") ? ` ${due.status}` : "");
+      const showSnooze = !t.done && due && (due.status === "overdue" || due.status === "soon");
+      const metaHtml = due
+        ? `<div class="task-meta">
+            <span class="due-badge ${due.status}">${esc(due.text)}</span>
+            ${showSnooze ? `<button class="snooze-btn" type="button" data-action="snooze">+1 ч</button>` : ""}
+          </div>`
+        : "";
       return `
-        <div class="task${t.priority ? " priority" : ""}${t.done ? " done" : ""}" data-id="${esc(t.id)}">
+        <div class="task${t.priority ? " priority" : ""}${stateCls}" data-id="${esc(t.id)}">
           <button class="check-btn" type="button" data-action="toggle" data-done="${t.done ? "1" : "0"}" aria-label="Отметить">
             ${t.done ? "✓" : ""}
           </button>
-          <span class="task-text">${esc(t.text)}</span>
+          <div class="task-body">
+            <span class="task-text">${esc(t.text)}</span>
+            ${metaHtml}
+          </div>
           <button class="icon-btn prio${t.priority ? " active" : ""}" type="button" data-action="prio" data-prio="${t.priority ? "1" : "0"}" title="Важная">!</button>
           <button class="icon-btn del" type="button" data-action="delete" title="Удалить">×</button>
         </div>
@@ -308,6 +473,17 @@
           });
           loadTasks();
         });
+        const snoozeBtn = row.querySelector('[data-action="snooze"]');
+        if (snoozeBtn) {
+          snoozeBtn.addEventListener("click", async () => {
+            await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ snooze_minutes: 60 }),
+            });
+            loadTasks();
+          });
+        }
         row.querySelector('[data-action="prio"]').addEventListener("click", async (e) => {
           const nextPrio = e.currentTarget.getAttribute("data-prio") !== "1";
           await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
@@ -332,8 +508,14 @@
         const tasks = data.tasks || [];
         const open = tasks.filter((t) => !t.done);
         const done = tasks.filter((t) => t.done);
+        const overdueCount = open.filter((t) => {
+          const d = getDueInfo(t.due_at, false);
+          return d && d.status === "overdue";
+        }).length;
 
         document.getElementById("open-count").textContent = String(open.length);
+        overdueSummaryEl.style.display = overdueCount > 0 ? "inline" : "none";
+        overdueSummaryEl.textContent = `Просрочено: ${overdueCount}`;
         openListEl.innerHTML = open.length ? open.map(taskHtml).join("") : `<div class="empty">Пока пусто — добавь задачу выше</div>`;
         bindList(openListEl);
 
@@ -353,16 +535,23 @@
       e.preventDefault();
       const text = inputEl.value.trim();
       if (!text) return;
+      let dueAt = null;
+      if (dueDateEl.value) {
+        dueAt = dueTimeEl.value ? `${dueDateEl.value}T${dueTimeEl.value}` : dueDateEl.value;
+      }
       inputEl.disabled = true;
       try {
         await fetch("/api/tasks", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, priority: newPriority }),
+          body: JSON.stringify({ text, priority: newPriority, due_at: dueAt }),
         });
         inputEl.value = "";
         newPriority = false;
         prioBtn.classList.remove("active");
+        dueDateEl.value = "";
+        dueTimeEl.value = "";
+        setActiveChip("none");
         await loadTasks();
       } finally {
         inputEl.disabled = false;

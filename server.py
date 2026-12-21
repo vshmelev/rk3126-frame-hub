@@ -245,6 +245,7 @@ class HubHandler(BaseHTTPRequestHandler):
                 task = TASKS_STORE.create_task(
                     str(body.get("text", "")),
                     priority=bool(body.get("priority", False)),
+                    due_at=body.get("due_at"),
                 )
                 self._send_json(HTTPStatus.CREATED, {"task": task})
             except ValueError as exc:

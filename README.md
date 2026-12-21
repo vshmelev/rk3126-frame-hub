@@ -10,7 +10,7 @@ Configured via `data/config.json` (copied from `config.example.json` if absent):
 
 - **`radar`** — local ADS-B SVG radar with heading vectors and smooth keyed plane interpolation. Automatically detects `aircraft.json` from `dump1090`, `readsb`, or `fr24feed`, and falls back to animated demo flights until an SDR antenna is connected.
 - **`weather`** — Open-Meteo current conditions, sunrise/sunset, precipitation probability, daily min/max range bar, humidity, wind, and 5-day forecast with `localStorage` caching and offline status.
-- **`tasks`** — touch-friendly daily tasks on the frame (`/`) plus a mobile PWA task manager (`/tasks`) with priority (`!`), delete, and clear completed. Persisted in `data/tasks.json`; previous days' completed tasks are automatically pruned. Isolated behind `/api/tasks` so external providers (Google Tasks, Todoist) can be plugged in later.
+- **`tasks`** — touch-friendly daily tasks on the frame (`/`) plus a mobile PWA task manager (`/tasks`) with priority (`!`), optional deadlines (`due_at`: date or date+time), quick presets, delete, and clear completed. Tasks that are overdue or due within **15 minutes** are highlighted, sorted to the top, and trigger an actionable banner on the frame (`Done` / `+1 h` snooze, muted in night mode). Persisted in `data/tasks.json`; previous days' completed tasks are automatically pruned. Isolated behind `/api/tasks` so external providers (Google Tasks, Todoist) can be plugged in later.
 - **`markets`** — compact bottom strip for FX, ETFs, indices, and crypto via Yahoo Finance (no API key required), with daily `%` change, 5-day SVG sparklines, and server-side disk caching.
 
 Additional features:

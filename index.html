@@ -478,6 +478,132 @@
     .task-text { font-size: 1.04rem; font-weight: 500; line-height: 1.22; color: var(--text-primary); word-break: break-word; }
     .task-item.done .task-text { text-decoration: line-through; color: var(--text-secondary); }
 
+    .tasks-count.overdue {
+      background: rgba(255, 126, 117, 0.20);
+      color: var(--down);
+    }
+    body[data-theme="night"] .tasks-count.overdue {
+      background: rgba(143, 107, 100, 0.16);
+      color: var(--down);
+    }
+
+    .task-alert {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 190, 107, 0.38);
+      background: rgba(255, 190, 107, 0.13);
+      flex-shrink: 0;
+    }
+    .task-alert.overdue {
+      border-color: rgba(255, 126, 117, 0.45);
+      background: rgba(255, 126, 117, 0.15);
+    }
+    body[data-theme="night"] .task-alert,
+    body[data-theme="night"] .task-alert.overdue {
+      border-color: rgba(168, 153, 134, 0.22);
+      background: rgba(168, 153, 134, 0.08);
+    }
+    .task-alert-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .task-alert-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--warn);
+    }
+    .task-alert.overdue .task-alert-label { color: var(--down); }
+    .task-alert-text {
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .task-alert-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .alert-btn {
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--surface-border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+    .alert-btn.done {
+      background: var(--ok);
+      border-color: transparent;
+      color: #06120c;
+    }
+    body[data-theme="night"] .alert-btn.done {
+      background: rgba(108, 130, 110, 0.45);
+      color: var(--text-primary);
+    }
+    .alert-btn:active { transform: scale(0.96); opacity: 0.85; }
+
+    .task-item.soon {
+      border-left-color: var(--warn);
+      background: rgba(255, 190, 107, 0.07);
+    }
+    .task-item.overdue {
+      border-left-color: var(--down);
+      background: rgba(255, 126, 117, 0.09);
+    }
+    body[data-theme="night"] .task-item.soon,
+    body[data-theme="night"] .task-item.overdue {
+      background: rgba(168, 153, 134, 0.05);
+    }
+    .task-item.overdue .task-check { border-color: var(--down); }
+    .task-item.soon .task-check { border-color: var(--warn); }
+
+    .task-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .task-due {
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.055);
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .task-due.soon {
+      background: rgba(255, 190, 107, 0.16);
+      color: var(--warn);
+    }
+    .task-due.overdue {
+      background: rgba(255, 126, 117, 0.20);
+      color: var(--down);
+    }
+    body[data-theme="night"] .task-due.soon,
+    body[data-theme="night"] .task-due.overdue {
+      background: rgba(168, 153, 134, 0.09);
+    }
+
     .tasks-footer {
       border-top: 1px solid var(--divider);
       padding-top: 7px;
@@ -1137,6 +1263,7 @@
       /* ---------------- TASKS ---------------- */
       tasks(widget) {
         const opts = widget.options || {};
+        const SOON_MS = 15 * 60 * 1000;
         const el = document.createElement("section");
         el.className = "card tasks-card";
         el.innerHTML = `
@@ -1144,9 +1271,11 @@
             <div class="card-title">
               <span>Задачи на сегодня</span>
               <span class="tasks-count" data-role="count">0</span>
+              <span class="tasks-count overdue" data-role="overdue-badge" style="display:none;">0 !</span>
             </div>
             <span class="tasks-url">${esc(location.host)}/tasks</span>
           </div>
+          <div class="task-alert" data-role="alert" style="display:none;"></div>
           <div class="tasks-list" data-role="list"><div class="tasks-empty">Загрузка задач…</div></div>
           <div class="tasks-footer">
             <span id="weather-status"><span class="status-dot"></span>Ожидание погоды…</span>
@@ -1155,53 +1284,166 @@
         `;
 
         const q = (r) => el.querySelector(`[data-role="${r}"]`);
-        let lastSig = "";
+        let lastTasks = [];
+        let lastRenderSig = "";
+
+        const getNowLocalParts = () => {
+          const now = new Date();
+          const f = new Intl.DateTimeFormat("sv-SE", {
+            timeZone: state.config.timezone || undefined,
+            year: "numeric", month: "2-digit", day: "2-digit",
+            hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+          });
+          const s = f.format(now).replace(" ", "T"); // YYYY-MM-DDTHH:MM:SS
+          return { iso: s, ms: new Date(s).getTime(), today: s.slice(0, 10) };
+        };
+
+        const fmtSpan = (absMin) => {
+          if (absMin < 1) return "сейчас";
+          if (absMin < 60) return `${Math.round(absMin)} мин`;
+          const h = Math.floor(absMin / 60);
+          const m = Math.round(absMin % 60);
+          if (h < 24) return m > 0 ? `${h} ч ${m} мин` : `${h} ч`;
+          return `${Math.floor(h / 24)} дн`;
+        };
+
+        const getDue = (dueAt, isDone, nowInfo) => {
+          if (!dueAt) return null;
+          const hasTime = dueAt.includes("T");
+          const targetIso = hasTime ? `${dueAt.slice(0, 16)}:00` : `${dueAt.slice(0, 10)}T23:59:59`;
+          const targetMs = new Date(targetIso).getTime();
+          if (Number.isNaN(targetMs)) return null;
+          const diffMs = targetMs - nowInfo.ms;
+          const diffMin = diffMs / 60000;
+          const dueDate = dueAt.slice(0, 10);
+          const timeLabel = hasTime ? dueAt.slice(11, 16) : "";
+
+          if (isDone) {
+            return { status: "done", text: timeLabel || dueDate.slice(5).split("-").reverse().join("."), diffMs };
+          }
+          if (diffMs < 0) {
+            return { status: "overdue", text: `проср. ${fmtSpan(Math.abs(diffMin))}`, fullLabel: `Просрочено · ${fmtSpan(Math.abs(diffMin))}`, diffMs, timeLabel };
+          }
+          if (diffMs <= SOON_MS) {
+            const label = diffMin < 1 ? "сейчас" : `через ${Math.ceil(diffMin)} мин`;
+            return { status: "soon", text: label, fullLabel: `Скоро · ${label}`, diffMs, timeLabel };
+          }
+          if (dueDate === nowInfo.today) {
+            return { status: "scheduled", text: timeLabel ? `до ${timeLabel}` : "сегодня", diffMs };
+          }
+          const tomorrowDate = new Date(nowInfo.today + "T12:00:00");
+          tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+          const tomStr = tomorrowDate.toISOString().slice(0, 10);
+          if (dueDate === tomStr) {
+            return { status: "scheduled", text: timeLabel ? `завтра ${timeLabel}` : "завтра", diffMs };
+          }
+          const [, mm, dd] = dueDate.split("-");
+          return { status: "scheduled", text: timeLabel ? `${dd}.${mm} ${timeLabel}` : `${dd}.${mm}`, diffMs };
+        };
+
+        async function patchTask(id, payload) {
+          try {
+            await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            lastRenderSig = "";
+            refresh();
+          } catch (_) {}
+        }
+
+        function renderAll() {
+          const nowInfo = getNowLocalParts();
+          const enriched = lastTasks.map((t) => ({ t, due: getDue(t.due_at, t.done, nowInfo) }));
+          const sig = JSON.stringify(enriched.map(({ t, due }) => [t.id, t.text, t.done, t.priority, due?.status, due?.text]));
+          if (sig === lastRenderSig) return;
+          lastRenderSig = sig;
+
+          const open = enriched.filter((x) => !x.t.done);
+          const urgent = open.filter((x) => x.due && (x.due.status === "overdue" || x.due.status === "soon"));
+          const overdueCount = open.filter((x) => x.due && x.due.status === "overdue").length;
+
+          q("count").textContent = String(open.length);
+          const ovBadge = q("overdue-badge");
+          ovBadge.style.display = overdueCount > 0 ? "inline-flex" : "none";
+          ovBadge.textContent = `${overdueCount} проср.`;
+
+          const alertEl = q("alert");
+          if (urgent.length > 0) {
+            const top = urgent[0];
+            const extra = urgent.length > 1 ? ` (+${urgent.length - 1})` : "";
+            alertEl.className = `task-alert${top.due.status === "overdue" ? " overdue" : ""}`;
+            alertEl.style.display = "flex";
+            alertEl.innerHTML = `
+              <div class="task-alert-info">
+                <span class="task-alert-label">${esc(top.due.fullLabel)}${extra}</span>
+                <span class="task-alert-text">${esc(top.t.text)}${top.due.timeLabel ? ` (${top.due.timeLabel})` : ""}</span>
+              </div>
+              <div class="task-alert-actions">
+                <button class="alert-btn done" type="button" data-alert-done="${esc(top.t.id)}">Готово</button>
+                <button class="alert-btn" type="button" data-alert-snooze="${esc(top.t.id)}">+1 ч</button>
+              </div>
+            `;
+            alertEl.querySelector("[data-alert-done]").addEventListener("click", (e) => {
+              e.stopPropagation();
+              patchTask(top.t.id, { done: true });
+            });
+            alertEl.querySelector("[data-alert-snooze]").addEventListener("click", (e) => {
+              e.stopPropagation();
+              patchTask(top.t.id, { snooze_minutes: 60 });
+            });
+          } else {
+            alertEl.style.display = "none";
+            alertEl.innerHTML = "";
+          }
+
+          const listEl = q("list");
+          if (!enriched.length) {
+            listEl.innerHTML = `<div class="tasks-empty"><div>На сегодня задач нет</div><div style="font-size:0.82rem;">Добавь с телефона: ${esc(location.host)}/tasks</div></div>`;
+            return;
+          }
+
+          listEl.innerHTML = enriched.map(({ t, due }) => {
+            const stCls = t.done ? " done" : (due && (due.status === "overdue" || due.status === "soon") ? ` ${due.status}` : "");
+            const dueHtml = due ? `<span class="task-due ${due.status}">${esc(due.text)}</span>` : "";
+            return `
+              <div class="task-item${t.priority ? " priority" : ""}${stCls}" data-id="${esc(t.id)}" data-done="${t.done ? "1" : "0"}">
+                <span class="task-check" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+                <div class="task-body">
+                  <span class="task-text">${esc(t.text)}</span>
+                  ${dueHtml}
+                </div>
+              </div>
+            `;
+          }).join("");
+
+          listEl.querySelectorAll(".task-item").forEach((row) => {
+            row.addEventListener("click", () => {
+              const id = row.getAttribute("data-id");
+              const nextDone = row.getAttribute("data-done") !== "1";
+              row.classList.toggle("done", nextDone);
+              row.setAttribute("data-done", nextDone ? "1" : "0");
+              patchTask(id, { done: nextDone });
+            });
+          });
+        }
 
         async function refresh() {
           try {
             const res = await fetch(`/api/widgets/${encodeURIComponent(widget.id)}`, { cache: "no-store" });
             if (!res.ok) return;
             const data = await res.json();
-            const tasks = data.tasks || [];
-            const sig = JSON.stringify(tasks);
-            if (sig === lastSig) return;
-            lastSig = sig;
-
-            q("count").textContent = String(tasks.filter((t) => !t.done).length);
-            const listEl = q("list");
-            if (!tasks.length) {
-              listEl.innerHTML = `<div class="tasks-empty"><div>На сегодня задач нет</div><div style="font-size:0.82rem;">Добавь с телефона: ${esc(location.host)}/tasks</div></div>`;
-              return;
-            }
-
-            listEl.innerHTML = tasks.map((t) => `
-              <div class="task-item${t.priority ? " priority" : ""}${t.done ? " done" : ""}" data-id="${esc(t.id)}" data-done="${t.done ? "1" : "0"}">
-                <span class="task-check" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                </span>
-                <span class="task-text">${esc(t.text)}</span>
-              </div>
-            `).join("");
-
-            listEl.querySelectorAll(".task-item").forEach((row) => {
-              row.addEventListener("click", async () => {
-                const id = row.getAttribute("data-id");
-                const nextDone = row.getAttribute("data-done") !== "1";
-                row.classList.toggle("done", nextDone);
-                row.setAttribute("data-done", nextDone ? "1" : "0");
-                try {
-                  await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ done: nextDone }),
-                  });
-                  lastSig = "";
-                  refresh();
-                } catch (_) {}
-              });
-            });
+            lastTasks = data.tasks || [];
+            renderAll();
           } catch (_) {}
         }
+
+        // Keep countdown labels fresh between server polls
+        const tickId = setInterval(renderAll, 15000);
+        state.timers.push(tickId);
 
         return {
           el,
