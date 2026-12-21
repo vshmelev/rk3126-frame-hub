@@ -1,0 +1,8 @@
+{
+  "name": "Задачи на рамку",
+  "short_name": "Задачи",
+  "start_url": "/tasks",
+  "display": "standalone",
+  "background_color": "#080d16",
+  "theme_color": "#0b1220"
+}

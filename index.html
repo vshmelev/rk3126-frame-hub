@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Вроцлав — Домашний дашборд</title>
+  <style>
+    :root {
+      --bg-0: #060910;
+      --bg-1: #0c1320;
+      --glow-1: rgba(56, 118, 209, 0.16);
+      --glow-2: rgba(102, 74, 186, 0.11);
+      --surface: rgba(255, 255, 255, 0.044);
+      --surface-soft: rgba(255, 255, 255, 0.028);
+      --surface-border: rgba(255, 255, 255, 0.09);
+      --divider: rgba(255, 255, 255, 0.08);
+      --text-primary: #f2f5fa;
+      --text-secondary: #a2afc4;
+      --text-muted: #728098;
+      --accent: #6cb4ff;
+      --accent-warm: #ffbe6b;
+      --ok: #4cd98e;
+      --warn: #ffbe6b;
+      --error: #ff8a80;
+      --radar-ring: rgba(108, 180, 255, 0.16);
+      --radar-grid: rgba(108, 180, 255, 0.11);
+      --radar-bg: rgba(7, 16, 30, 0.62);
+      --radar-sweep: rgba(108, 180, 255, 0.22);
+      --radar-plane: #7fd4ff;
+      --radar-plane-near: #ffcf5c;
+      --radar-label: #d4e6ff;
+      --bar-bg: rgba(255, 255, 255, 0.12);
+      --bar-fill: linear-gradient(90deg, #5da9ff 0%, #8cd0ff 50%, #ffbe6b 100%);
+      --dot-color: #ffffff;
+      --btn-bg: rgba(255, 255, 255, 0.06);
+      --btn-border: rgba(255, 255, 255, 0.12);
+      --btn-opacity: 0.78;
+      --task-hover: rgba(255, 255, 255, 0.06);
+      --task-check-border: rgba(255, 255, 255, 0.34);
+    }
+
+    body[data-ambient="clear-day"] {
+      --glow-1: rgba(255, 184, 92, 0.16);
+      --glow-2: rgba(74, 152, 240, 0.15);
+    }
+    body[data-ambient="clear-night"] {
+      --bg-0: #05070e;
+      --bg-1: #0b1020;
+      --glow-1: rgba(94, 118, 224, 0.15);
+      --glow-2: rgba(130, 88, 198, 0.11);
+    }
+    body[data-ambient="cloudy"] {
+      --glow-1: rgba(110, 134, 168, 0.13);
+      --glow-2: rgba(78, 98, 130, 0.10);
+    }
+    body[data-ambient="rain"] {
+      --bg-0: #050912;
+      --bg-1: #0a1424;
+      --glow-1: rgba(56, 138, 224, 0.19);
+      --glow-2: rgba(52, 92, 168, 0.13);
+    }
+    body[data-ambient="snow"] {
+      --bg-0: #070b12;
+      --bg-1: #101927;
+      --glow-1: rgba(168, 206, 255, 0.16);
+      --glow-2: rgba(112, 156, 214, 0.12);
+    }
+    body[data-ambient="storm"] {
+      --bg-0: #05060d;
+      --bg-1: #111022;
+      --glow-1: rgba(128, 96, 218, 0.17);
+      --glow-2: rgba(64, 116, 204, 0.14);
+    }
+
+    body[data-theme="night"] {
+      --bg-0: #000000;
+      --bg-1: #020203;
+      --glow-1: transparent;
+      --glow-2: transparent;
+      --surface: rgba(255, 224, 186, 0.025);
+      --surface-soft: rgba(255, 224, 186, 0.016);
+      --surface-border: rgba(255, 224, 186, 0.065);
+      --divider: rgba(255, 224, 186, 0.055);
+      --text-primary: #a89986;
+      --text-secondary: #74685b;
+      --text-muted: #564c42;
+      --accent: #6c8094;
+      --accent-warm: #8f7758;
+      --ok: #5e7e68;
+      --warn: #8f7758;
+      --radar-ring: rgba(168, 153, 134, 0.14);
+      --radar-grid: rgba(168, 153, 134, 0.08);
+      --radar-bg: rgba(10, 9, 8, 0.72);
+      --radar-sweep: transparent;
+      --radar-plane: #8c8070;
+      --radar-plane-near: #a8906e;
+      --radar-label: #8f8272;
+      --bar-bg: rgba(255, 224, 186, 0.08);
+      --bar-fill: linear-gradient(90deg, #5d6874 0%, #8f7758 100%);
+      --dot-color: #a89986;
+      --btn-bg: rgba(255, 224, 186, 0.035);
+      --btn-border: rgba(255, 224, 186, 0.09);
+      --btn-opacity: 0.45;
+      --task-check-border: rgba(168, 153, 134, 0.28);
+    }
+
+    body[data-theme="night"] .clock-seconds,
+    body[data-theme="night"] .radar-sweep {
+      display: none;
+    }
+    body[data-theme="night"] .weather-icon svg,
+    body[data-theme="night"] .forecast-icon svg {
+      opacity: 0.52;
+      filter: saturate(0.45);
+    }
+    body[data-theme="night"] .card {
+      box-shadow: none;
+    }
+    body[data-theme="night"] .pulse-ring {
+      animation: none;
+      opacity: 0.25;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 14% 14%, var(--glow-1), transparent 46%),
+        radial-gradient(circle at 86% 84%, var(--glow-2), transparent 50%),
+        linear-gradient(160deg, var(--bg-0) 0%, var(--bg-1) 100%);
+      color: var(--text-primary);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: background 1.2s ease, color 0.8s ease;
+    }
+
+    .dashboard {
+      height: 100%;
+      width: 100%;
+      padding: 20px 24px 18px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+      gap: 20px;
+      transition: transform 2s ease-in-out;
+    }
+
+    .col-left, .col-right {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 22px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.30);
+      overflow: hidden;
+      transition: background 0.8s ease, border-color 0.8s ease;
+    }
+
+    /* Header / Clock */
+    .clock-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 6px 8px 2px;
+    }
+
+    .clock-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .clock {
+      display: flex;
+      align-items: baseline;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 0.92;
+      font-size: clamp(3.8rem, 11.2vmin, 6.2rem);
+      color: var(--text-primary);
+    }
+
+    .clock-seconds {
+      font-size: clamp(1.3rem, 3.3vmin, 2rem);
+      font-weight: 400;
+      color: var(--text-secondary);
+      margin-left: 8px;
+    }
+
+    .date {
+      font-size: clamp(1rem, 2.2vmin, 1.32rem);
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mode-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--btn-border);
+      background: var(--btn-bg);
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 500;
+      opacity: var(--btn-opacity);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: opacity 0.3s ease, background 0.4s ease;
+    }
+    .mode-toggle:active {
+      opacity: 1;
+      transform: scale(0.96);
+    }
+    .mode-toggle svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    /* Radar Card */
+    .radar-card {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 20px 14px;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--surface-border);
+      color: var(--text-secondary);
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+    .badge.live .badge-dot {
+      background: var(--ok);
+    }
+    .badge.live {
+      color: var(--text-primary);
+    }
+
+    .radar-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .radar-svg {
+      width: 100%;
+      height: 100%;
+      max-height: 450px;
+      max-width: 450px;
+    }
+
+    @keyframes sweepSpin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    @keyframes pulseRing {
+      0%   { r: 8; opacity: 0.75; }
+      100% { r: 22; opacity: 0; }
+    }
+
+    .radar-sweep {
+      transform-origin: 200px 200px;
+      animation: sweepSpin 10s linear infinite;
+    }
+
+    .pulse-ring {
+      animation: pulseRing 2.2s ease-out infinite;
+    }
+
+    .radar-footer {
+      border-top: 1px solid var(--divider);
+      padding-top: 11px;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .nearest-box {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .nearest-label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .nearest-main {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nearest-callsign {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--radar-plane-near);
+      letter-spacing: 0.02em;
+    }
+
+    .nearest-meta {
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+    }
+
+    .radar-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      text-align: right;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .stat-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+    }
+
+    .stat-val {
+      font-size: 1.12rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Weather Card */
+    .weather-card {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .weather-top {
+      padding: 18px 22px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .weather-main {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .weather-icon {
+      width: 66px;
+      height: 66px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .weather-icon svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .temp-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .temperature {
+      font-size: 3.35rem;
+      font-weight: 600;
+      line-height: 0.96;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+    }
+
+    .condition-line {
+      font-size: 1rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .weather-side {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .location {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .sun-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sun-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sun-item svg {
+      width: 15px;
+      height: 15px;
+    }
+    .sun-item.precip {
+      color: var(--accent);
+    }
+
+    .weather-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding: 0 22px 14px;
+      text-align: center;
+    }
+
+    .metric {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      background: var(--surface-soft);
+    }
+
+    .metric-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .metric-value {
+      font-size: 1.08rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .temp-range {
+      position: relative;
+      width: 82%;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--bar-bg);
+      margin-top: 3px;
+    }
+    .temp-range-fill {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: var(--bar-fill);
+    }
+    .temp-range-dot {
+      position: absolute;
+      top: 50%;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--dot-color);
+      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
+      transform: translate(-50%, -50%);
+      display: none;
+    }
+
+    .forecast-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      border-top: 1px solid var(--divider);
+      background: var(--surface-soft);
+    }
+
+    .forecast-day {
+      padding: 10px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      border-right: 1px solid var(--divider);
+      font-variant-numeric: tabular-nums;
+    }
+    .forecast-day:last-child {
+      border-right: none;
+    }
+    .forecast-date {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .forecast-icon {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .forecast-icon svg {
+      width: 100%;
+      height: 100%;
+    }
+    .forecast-temps {
+      font-size: 0.88rem;
+      display: flex;
+      gap: 5px;
+    }
+    .forecast-max { font-weight: 600; color: var(--text-primary); }
+    .forecast-min { color: var(--text-secondary); }
+    .forecast-precip {
+      font-size: 0.72rem;
+      color: var(--accent);
+      min-height: 1em;
+    }
+    .forecast-precip.empty {
+      visibility: hidden;
+    }
+
+    /* Tasks Card */
+    .tasks-card {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 20px 12px;
+      gap: 10px;
+    }
+
+    .tasks-count {
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(108, 180, 255, 0.14);
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    body[data-theme="night"] .tasks-count {
+      background: rgba(168, 153, 134, 0.10);
+      color: var(--text-secondary);
+    }
+
+    .tasks-url {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tasks-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+    }
+
+    .tasks-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 6px;
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--surface-soft);
+      border: 1px solid transparent;
+      border-left: 3px solid transparent;
+      cursor: pointer;
+      transition: background 0.18s ease, opacity 0.25s ease;
+    }
+    .task-item:active {
+      background: var(--task-hover);
+      transform: scale(0.99);
+    }
+    .task-item.priority {
+      border-left-color: var(--accent-warm);
+    }
+    .task-item.done {
+      opacity: 0.48;
+      border-left-color: transparent;
+    }
+
+    .task-check {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid var(--task-check-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .task-item.priority .task-check {
+      border-color: var(--accent-warm);
+    }
+    .task-item.done .task-check {
+      background: var(--ok);
+      border-color: var(--ok);
+    }
+    .task-check svg {
+      width: 15px;
+      height: 15px;
+      color: #071018;
+      display: none;
+    }
+    .task-item.done .task-check svg {
+      display: block;
+    }
+
+    .task-text {
+      font-size: 1.12rem;
+      font-weight: 500;
+      line-height: 1.25;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+    .task-item.done .task-text {
+      text-decoration: line-through;
+      color: var(--text-secondary);
+    }
+
+    .tasks-footer {
+      border-top: 1px solid var(--divider);
+      padding-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .status-dot.stale {
+      background: var(--warn);
+    }
+  </style>
+</head>
+<body data-theme="day" data-ambient="cloudy">
+  <main class="dashboard" id="dashboard">
+    <!-- Left column: Clock + Radar -->
+    <div class="col-left">
+      <header class="clock-bar">
+        <div class="clock-left">
+          <div class="clock">
+            <span id="hm">--:--</span><span class="clock-seconds" id="sec">--</span>
+          </div>
+          <div class="date" id="date">Загрузка даты…</div>
+        </div>
+        <button class="mode-toggle" id="mode-toggle" type="button" aria-label="Переключить режим день/ночь">
+          <span id="mode-icon" aria-hidden="true"></span>
+          <span id="mode-label">Авто</span>
+        </button>
+      </header>
+
+      <section class="card radar-card" aria-label="Радар ADS-B вокруг Вроцлава">
+        <div class="card-header">
+          <div class="card-title">
+            <span>Радар · Вроцлав</span>
+          </div>
+          <div class="badge" id="radar-badge">
+            <span class="badge-dot"></span>
+            <span id="radar-badge-text">Загрузка</span>
+          </div>
+        </div>
+
+        <div class="radar-stage">
+          <svg class="radar-svg" id="radar-svg" viewBox="0 0 400 400" role="img" aria-label="Карта радара">
+            <defs>
+              <radialGradient id="radarFill" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="rgba(108,180,255,0.08)" />
+                <stop offset="100%" stop-color="rgba(7,16,30,0.0)" />
+              </radialGradient>
+              <linearGradient id="sweepGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="rgba(108,180,255,0)" />
+                <stop offset="100%" stop-color="rgba(108,180,255,0.28)" />
+              </linearGradient>
+              <clipPath id="radarClip">
+                <circle cx="200" cy="200" r="176" />
+              </clipPath>
+            </defs>
+
+            <!-- Disk background -->
+            <circle cx="200" cy="200" r="176" fill="var(--radar-bg)" stroke="var(--radar-ring)" stroke-width="1.5" />
+            <circle cx="200" cy="200" r="176" fill="url(#radarFill)" />
+
+            <!-- Crosshairs -->
+            <line x1="200" y1="24" x2="200" y2="376" stroke="var(--radar-grid)" stroke-width="1" stroke-dasharray="4 6" />
+            <line x1="24" y1="200" x2="376" y2="200" stroke="var(--radar-grid)" stroke-width="1" stroke-dasharray="4 6" />
+
+            <!-- Range rings (30 / 60 / 100 km of 110 km) -->
+            <circle cx="200" cy="200" r="48" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
+            <circle cx="200" cy="200" r="96" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
+            <circle cx="200" cy="200" r="160" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
+
+            <!-- Range labels -->
+            <text x="205" y="156" fill="var(--text-muted)" font-size="11">30 км</text>
+            <text x="205" y="108" fill="var(--text-muted)" font-size="11">60 км</text>
+            <text x="205" y="46" fill="var(--text-muted)" font-size="11">100 км</text>
+
+            <!-- Cardinal directions -->
+            <text x="200" y="16" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">С</text>
+            <text x="200" y="394" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">Ю</text>
+            <text x="11" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">З</text>
+            <text x="389" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">В</text>
+
+            <!-- Sweep beam -->
+            <g clip-path="url(#radarClip)">
+              <g class="radar-sweep">
+                <path d="M200,200 L200,24 A176,176 0 0,1 324,75 Z" fill="url(#sweepGrad)" opacity="0.55" />
+                <line x1="200" y1="200" x2="200" y2="24" stroke="var(--radar-sweep)" stroke-width="1.5" />
+              </g>
+            </g>
+
+            <!-- Dynamic aircraft layer -->
+            <g id="radar-planes"></g>
+
+            <!-- Home marker (Wrocław) -->
+            <circle cx="200" cy="200" r="4.5" fill="var(--accent)" />
+            <circle cx="200" cy="200" r="8" fill="none" stroke="var(--accent)" stroke-width="1.2" opacity="0.55" />
+          </svg>
+        </div>
+
+        <div class="radar-footer">
+          <div class="nearest-box">
+            <span class="nearest-label">Ближайший борт</span>
+            <div class="nearest-main">
+              <span class="nearest-callsign" id="nearest-callsign">—</span>
+              <span class="nearest-meta" id="nearest-meta">Ожидание данных…</span>
+            </div>
+          </div>
+          <div class="radar-stats">
+            <div class="stat-item">
+              <span class="stat-label">В радиусе</span>
+              <span class="stat-val" id="stat-inrange">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label" id="stat-second-label">Дальность</span>
+              <span class="stat-val" id="stat-second">—</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right column: Weather + Tasks -->
+    <div class="col-right">
+      <section class="card weather-card" aria-label="Погода во Вроцлаве">
+        <div class="weather-top">
+          <div class="weather-main">
+            <div class="weather-icon" id="weather-icon" aria-hidden="true"></div>
+            <div class="temp-wrap">
+              <div class="temperature" id="temp">--°</div>
+              <div class="condition-line" id="condition">Загрузка погоды…</div>
+            </div>
+          </div>
+          <div class="weather-side">
+            <div class="location">Вроцлав</div>
+            <div class="sun-row">
+              <span class="sun-item" title="Восход">
+                <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 6l3-3 3 3"/>
+                </svg>
+                <span id="sunrise">--:--</span>
+              </span>
+              <span class="sun-item" title="Закат">
+                <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 6V3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 3l3 3 3-3"/>
+                </svg>
+                <span id="sunset">--:--</span>
+              </span>
+              <span class="sun-item precip" id="today-precip-wrap" style="display:none;">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 3.2c0 0-6.5 7.4-6.5 11.8a6.5 6.5 0 0 0 13 0C18.5 10.6 12 3.2 12 3.2Z"/>
+                </svg>
+                <span id="today-precip">--%</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="weather-metrics">
+          <div class="metric">
+            <span class="metric-label">Ощущ.</span>
+            <span class="metric-value" id="feels">--°</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Мин / Макс</span>
+            <span class="metric-value" id="minmax">--° / --°</span>
+            <div class="temp-range" aria-hidden="true">
+              <div class="temp-range-fill"></div>
+              <div class="temp-range-dot" id="temp-range-dot"></div>
+            </div>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Влажность</span>
+            <span class="metric-value" id="humidity">--%</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Ветер</span>
+            <span class="metric-value" id="wind">-- м/с</span>
+          </div>
+        </div>
+
+        <div class="forecast-strip" id="forecast-strip" aria-label="Прогноз на 5 дней"></div>
+      </section>
+
+      <section class="card tasks-card" aria-label="Задачи на сегодня">
+        <div class="card-header">
+          <div class="card-title">
+            <span>Задачи на сегодня</span>
+            <span class="tasks-count" id="tasks-count">0</span>
+          </div>
+          <span class="tasks-url" id="tasks-url"></span>
+        </div>
+
+        <div class="tasks-list" id="tasks-list">
+          <div class="tasks-empty">Загрузка задач…</div>
+        </div>
+
+        <div class="tasks-footer">
+          <span id="weather-status"><span class="status-dot" id="weather-dot"></span>Ожидание погоды…</span>
+          <span id="mode-hint">Ночной режим: 22:30–07:00</span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const TIMEZONE = "Europe/Warsaw";
+    const WEATHER_URL =
+      "https://api.open-meteo.com/v1/forecast" +
+      "?latitude=51.1079&longitude=17.0385" +
+      "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day" +
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
+      "&wind_speed_unit=ms" +
+      "&forecast_days=6" +
+      "&timezone=Europe%2FWarsaw";
+
+    const WEATHER_REFRESH_MS = 10 * 60 * 1000;
+    const RADAR_REFRESH_MS = 2000;
+    const TASKS_REFRESH_MS = 4000;
+    const BURN_IN_INTERVAL_MS = 15 * 60 * 1000;
+
+    const CACHE_KEY = "wroclaw_weather_cache_v2";
+    const MODE_KEY = "wroclaw_theme_mode_v1";
+
+    const NIGHT_START_MIN = 22 * 60 + 30;
+    const NIGHT_END_MIN = 7 * 60;
+
+    const MODE_ORDER = ["auto", "day", "night"];
+    const MODE_META = {
+      auto: {
+        label: "Авто",
+        hint: "Ночной режим: 22:30–07:00",
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/></svg>`,
+      },
+      day: {
+        label: "День",
+        hint: "Режим: день",
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4l1.4-1.4"/></svg>`,
+      },
+      night: {
+        label: "Ночь",
+        hint: "Режим: ночь",
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>`,
+      },
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const dashboardEl = $("dashboard");
+    const tasksUrlEl = $("tasks-url");
+    tasksUrlEl.textContent = `${location.host}/tasks`;
+
+    const timeFmt = new Intl.DateTimeFormat("ru-RU", {
+      timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+    });
+    const dateFmt = new Intl.DateTimeFormat("ru-RU", {
+      timeZone: TIMEZONE, weekday: "long", day: "numeric", month: "long", year: "numeric",
+    });
+    const hmFmt = new Intl.DateTimeFormat("ru-RU", {
+      timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", hour12: false,
+    });
+    const wdFmt = new Intl.DateTimeFormat("ru-RU", {
+      timeZone: TIMEZONE, weekday: "short",
+    });
+
+    let currentMode = loadMode();
+    let hasWeather = false;
+    let lastWeatherTs = null;
+    let lastTasksSig = "";
+    let shiftIdx = 0;
+
+    function loadMode() {
+      try {
+        const s = localStorage.getItem(MODE_KEY);
+        if (MODE_ORDER.includes(s)) return s;
+      } catch (_) {}
+      return "auto";
+    }
+
+    function applyTheme(h, m) {
+      const total = h * 60 + m;
+      const isNight = total >= NIGHT_START_MIN || total < NIGHT_END_MIN;
+      const effective = currentMode === "auto" ? (isNight ? "night" : "day") : currentMode;
+      document.body.setAttribute("data-theme", effective);
+      const meta = MODE_META[currentMode];
+      $("mode-icon").innerHTML = meta.icon;
+      $("mode-label").textContent = meta.label;
+      $("mode-hint").textContent = meta.hint;
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const parts = timeFmt.formatToParts(now);
+      const get = (t) => (parts.find((p) => p.type === t) || {}).value || "00";
+      const h = get("hour");
+      const m = get("minute");
+      $("hm").textContent = `${h}:${m}`;
+      $("sec").textContent = get("second");
+      const raw = dateFmt.format(now);
+      $("date").textContent = raw.charAt(0).toUpperCase() + raw.slice(1);
+      applyTheme(parseInt(h, 10), parseInt(m, 10));
+    }
+
+    $("mode-toggle").addEventListener("click", () => {
+      currentMode = MODE_ORDER[(MODE_ORDER.indexOf(currentMode) + 1) % MODE_ORDER.length];
+      try { localStorage.setItem(MODE_KEY, currentMode); } catch (_) {}
+      updateClock();
+    });
+
+    /* --- Weather --- */
+    const ICONS = {
+      sun: `<svg viewBox="0 0 64 64" fill="none" stroke="#ffbe6b" stroke-width="3.5" stroke-linecap="round"><circle cx="32" cy="32" r="12" fill="rgba(255,190,107,0.18)"/><line x1="32" y1="7" x2="32" y2="14"/><line x1="32" y1="50" x2="32" y2="57"/><line x1="7" y1="32" x2="14" y2="32"/><line x1="50" y1="32" x2="57" y2="32"/><line x1="14.3" y1="14.3" x2="19.3" y2="19.3"/><line x1="44.7" y1="44.7" x2="49.7" y2="49.7"/><line x1="49.7" y1="14.3" x2="44.7" y2="19.3"/><line x1="19.3" y1="44.7" x2="14.3" y2="49.7"/></svg>`,
+      moon: `<svg viewBox="0 0 64 64" fill="none" stroke="#b9c9ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M44 40A17 17 0 0 1 24 20a17 17 0 0 1 .7-5A18 18 0 1 0 49 39.3 17 17 0 0 1 44 40Z" fill="rgba(185,201,255,0.14)"/></svg>`,
+      partlyDay: `<svg viewBox="0 0 64 64" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="9" stroke="#ffbe6b" fill="rgba(255,190,107,0.18)"/><path d="M22 48h24a10 10 0 0 0 1.4-19.9A13 13 0 0 0 22.3 31a8.5 8.5 0 0 0-.3 17Z" stroke="#cfd8e8" fill="rgba(207,216,232,0.16)"/></svg>`,
+      cloud: `<svg viewBox="0 0 64 64" fill="none" stroke="#c3cee0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 46h28a10 10 0 0 0 1.3-19.9A13.5 13.5 0 0 0 21.5 28a9.5 9.5 0 0 0-3.5 18Z" fill="rgba(195,206,224,0.14)"/></svg>`,
+      fog: `<svg viewBox="0 0 64 64" fill="none" stroke="#9eaec4" stroke-width="3.5" stroke-linecap="round"><line x1="12" y1="24" x2="52" y2="24"/><line x1="8" y1="33" x2="56" y2="33"/><line x1="16" y1="42" x2="48" y2="42"/></svg>`,
+      rain: `<svg viewBox="0 0 64 64" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 38h28a9.5 9.5 0 0 0 1.2-18.9A13 13 0 0 0 22 21a9 9 0 0 0-4 17Z" stroke="#c3cee0" fill="rgba(195,206,224,0.14)"/><line x1="22" y1="45" x2="19" y2="53" stroke="#6cb4ff"/><line x1="33" y1="45" x2="30" y2="53" stroke="#6cb4ff"/><line x1="44" y1="45" x2="41" y2="53" stroke="#6cb4ff"/></svg>`,
+      snow: `<svg viewBox="0 0 64 64" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 38h28a9.5 9.5 0 0 0 1.2-18.9A13 13 0 0 0 22 21a9 9 0 0 0-4 17Z" stroke="#c3cee0" fill="rgba(195,206,224,0.14)"/><circle cx="22" cy="48" r="2.2" fill="#e6f0ff" stroke="none"/><circle cx="32" cy="52" r="2.2" fill="#e6f0ff" stroke="none"/><circle cx="42" cy="48" r="2.2" fill="#e6f0ff" stroke="none"/></svg>`,
+      storm: `<svg viewBox="0 0 64 64" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 36h28a9.5 9.5 0 0 0 1.2-18.9A13 13 0 0 0 22 19a9 9 0 0 0-4 17Z" stroke="#b9c6db" fill="rgba(185,198,219,0.14)"/><polyline points="34,39 27,49 34,49 30,58" stroke="#ffcf5c"/></svg>`,
+    };
+
+    function describeWeather(code, isDay) {
+      if (code === 0) return { label: "Ясно", icon: isDay ? ICONS.sun : ICONS.moon, ambient: isDay ? "clear-day" : "clear-night" };
+      if (code === 1) return { label: "Преим. ясно", icon: isDay ? ICONS.partlyDay : ICONS.moon, ambient: isDay ? "clear-day" : "clear-night" };
+      if (code === 2) return { label: "Перем. облачность", icon: isDay ? ICONS.partlyDay : ICONS.cloud, ambient: isDay ? "clear-day" : "cloudy" };
+      if (code === 3) return { label: "Пасмурно", icon: ICONS.cloud, ambient: "cloudy" };
+      if (code === 45 || code === 48) return { label: "Туман", icon: ICONS.fog, ambient: "cloudy" };
+      if ([51, 53, 55, 56, 57].includes(code)) return { label: "Морось", icon: ICONS.rain, ambient: "rain" };
+      if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { label: "Дождь", icon: ICONS.rain, ambient: "rain" };
+      if ([71, 73, 75, 77, 85, 86].includes(code)) return { label: "Снег", icon: ICONS.snow, ambient: "snow" };
+      if ([95, 96, 99].includes(code)) return { label: "Гроза", icon: ICONS.storm, ambient: "storm" };
+      return { label: "Облачно", icon: ICONS.cloud, ambient: "cloudy" };
+    }
+
+    function fmtIsoHm(iso) {
+      const m = typeof iso === "string" && iso.match(/T(\d{2}:\d{2})/);
+      return m ? m[1] : "--:--";
+    }
+
+    function fmtShortDay(isoDate) {
+      const [y, m, d] = isoDate.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      const w = wdFmt.format(dt).replace(".", "");
+      return `${w.charAt(0).toUpperCase() + w.slice(1)} ${d}`;
+    }
+
+    function renderWeather(data, ts, stale) {
+      const cur = data.current;
+      const daily = data.daily;
+      if (!cur) return;
+
+      const info = describeWeather(cur.weather_code, cur.is_day === 1);
+      document.body.setAttribute("data-ambient", info.ambient);
+      $("weather-icon").innerHTML = info.icon;
+      $("temp").textContent = `${Math.round(cur.temperature_2m)}°`;
+      $("condition").textContent = info.label;
+      $("feels").textContent = `${Math.round(cur.apparent_temperature)}°`;
+      $("humidity").textContent = `${Math.round(cur.relative_humidity_2m)}%`;
+      $("wind").textContent = `${cur.wind_speed_10m.toFixed(1)} м/с`;
+
+      if (daily && daily.temperature_2m_min && daily.temperature_2m_max) {
+        const minT = Math.round(daily.temperature_2m_min[0]);
+        const maxT = Math.round(daily.temperature_2m_max[0]);
+        $("minmax").textContent = `${minT}° / ${maxT}°`;
+        const span = maxT - minT;
+        const pct = span > 0 ? Math.max(0, Math.min(100, ((cur.temperature_2m - minT) / span) * 100)) : 50;
+        $("temp-range-dot").style.left = `${pct}%`;
+        $("temp-range-dot").style.display = "block";
+      }
+
+      if (daily && daily.sunrise && daily.sunset) {
+        $("sunrise").textContent = fmtIsoHm(daily.sunrise[0]);
+        $("sunset").textContent = fmtIsoHm(daily.sunset[0]);
+      }
+
+      if (daily && daily.precipitation_probability_max) {
+        const p = Math.round(daily.precipitation_probability_max[0] || 0);
+        if (p >= 20) {
+          $("today-precip").textContent = `${p}%`;
+          $("today-precip-wrap").style.display = "inline-flex";
+        } else {
+          $("today-precip-wrap").style.display = "none";
+        }
+      }
+
+      if (daily && daily.time && daily.time.length > 1) {
+        const html = [];
+        for (let i = 1; i < Math.min(6, daily.time.length); i++) {
+          const dInfo = describeWeather(daily.weather_code[i], true);
+          const minD = Math.round(daily.temperature_2m_min[i]);
+          const maxD = Math.round(daily.temperature_2m_max[i]);
+          const prob = daily.precipitation_probability_max ? Math.round(daily.precipitation_probability_max[i] || 0) : 0;
+          html.push(`
+            <div class="forecast-day">
+              <div class="forecast-date">${fmtShortDay(daily.time[i])}</div>
+              <div class="forecast-icon">${dInfo.icon}</div>
+              <div class="forecast-temps"><span class="forecast-max">${maxD}°</span><span class="forecast-min">${minD}°</span></div>
+              <div class="forecast-precip${prob >= 20 ? "" : " empty"}">• ${prob}%</div>
+            </div>
+          `);
+        }
+        $("forecast-strip").innerHTML = html.join("");
+      }
+
+      hasWeather = true;
+      lastWeatherTs = ts;
+      const tStr = hmFmt.format(new Date(ts));
+      $("weather-status").innerHTML = stale
+        ? `<span class="status-dot stale"></span>Офлайн · данные от ${tStr}`
+        : `<span class="status-dot"></span>Погода: ${tStr}`;
+    }
+
+    async function fetchWeather() {
+      try {
+        const res = await fetch(WEATHER_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const now = Date.now();
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify({ data, ts: now })); } catch (_) {}
+        renderWeather(data, now, false);
+      } catch (err) {
+        if (hasWeather && lastWeatherTs) {
+          const tStr = hmFmt.format(new Date(lastWeatherTs));
+          $("weather-status").innerHTML = `<span class="status-dot stale"></span>Офлайн · данные от ${tStr}`;
+        } else {
+          $("condition").textContent = "Нет связи с погодой";
+          $("weather-status").innerHTML = `<span class="status-dot stale"></span>Ошибка погоды`;
+        }
+      }
+    }
+
+    /* --- Radar --- */
+    const RADAR_RADIUS_PX = 176;
+    const SVG_NS = "http://www.w3.org/2000/svg";
+
+    function polarToXY(distKm, bearingDeg, maxKm) {
+      const r = Math.min(1, distKm / maxKm) * RADAR_RADIUS_PX;
+      const rad = (bearingDeg * Math.PI) / 180;
+      return [200 + r * Math.sin(rad), 200 - r * Math.cos(rad)];
+    }
+
+    function renderRadar(data) {
+      const badge = $("radar-badge");
+      const badgeText = $("radar-badge-text");
+      const isLive = data.mode === "live";
+      badge.className = isLive ? "badge live" : "badge";
+      badgeText.textContent = isLive ? "LIVE ADS-B" : "ДЕМО · ждём антенну";
+
+      const planesLayer = $("radar-planes");
+      const maxKm = data.range_km || 110;
+      const list = data.aircraft || [];
+      const nearest = data.nearest || null;
+
+      const frag = document.createDocumentFragment();
+      list.forEach((ac, idx) => {
+        const [x, y] = polarToXY(ac.distance_km, ac.bearing_deg, maxKm);
+        const isNearest = nearest && ac.hex === nearest.hex && idx === 0;
+        const g = document.createElementNS(SVG_NS, "g");
+        g.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+
+        if (isNearest) {
+          const pulse = document.createElementNS(SVG_NS, "circle");
+          pulse.setAttribute("class", "pulse-ring");
+          pulse.setAttribute("cx", "0");
+          pulse.setAttribute("cy", "0");
+          pulse.setAttribute("r", "10");
+          pulse.setAttribute("fill", "none");
+          pulse.setAttribute("stroke", "var(--radar-plane-near)");
+          pulse.setAttribute("stroke-width", "1.4");
+          g.appendChild(pulse);
+        }
+
+        const iconG = document.createElementNS(SVG_NS, "g");
+        iconG.setAttribute("transform", `rotate(${ac.track || 0})`);
+        const plane = document.createElementNS(SVG_NS, "path");
+        plane.setAttribute("d", "M0,-9 L2.2,-2 L8,1.5 L8,3.2 L2.2,1.6 L1.8,6.5 L4,8.2 L4,9.5 L0,8.2 L-4,9.5 L-4,8.2 L-1.8,6.5 L-2.2,1.6 L-8,3.2 L-8,1.5 L-2.2,-2 Z");
+        plane.setAttribute("fill", isNearest ? "var(--radar-plane-near)" : "var(--radar-plane)");
+        iconG.appendChild(plane);
+        g.appendChild(iconG);
+
+        const label = document.createElementNS(SVG_NS, "text");
+        label.setAttribute("x", "10");
+        label.setAttribute("y", "-6");
+        label.setAttribute("fill", isNearest ? "var(--radar-plane-near)" : "var(--radar-label)");
+        label.setAttribute("font-size", isNearest ? "12" : "10.5");
+        label.setAttribute("font-weight", isNearest ? "700" : "500");
+        label.setAttribute("paint-order", "stroke");
+        label.setAttribute("stroke", "rgba(6, 12, 24, 0.85)");
+        label.setAttribute("stroke-width", "3");
+        label.setAttribute("stroke-linejoin", "round");
+        label.textContent = ac.callsign || "";
+        g.appendChild(label);
+
+        frag.appendChild(g);
+      });
+
+      planesLayer.innerHTML = "";
+      planesLayer.appendChild(frag);
+
+      if (nearest) {
+        $("nearest-callsign").textContent = nearest.callsign || "—";
+        const parts = [`${nearest.distance_km.toFixed(0)} км`];
+        if (nearest.alt_m != null) parts.push(`${nearest.alt_m.toLocaleString("ru-RU")} м`);
+        if (nearest.speed_kmh != null) parts.push(`${nearest.speed_kmh} км/ч`);
+        $("nearest-meta").textContent = parts.join(" · ");
+      } else {
+        $("nearest-callsign").textContent = "—";
+        $("nearest-meta").textContent = "Небо чистое";
+      }
+
+      const st = data.stats || {};
+      $("stat-inrange").textContent = String(st.in_range ?? list.length);
+      if (isLive) {
+        $("stat-second-label").textContent = "Макс. км";
+        $("stat-second").textContent = st.max_range_km ? `${Math.round(st.max_range_km)}` : "—";
+      } else {
+        $("stat-second-label").textContent = "Режим";
+        $("stat-second").textContent = "Демо";
+      }
+    }
+
+    async function fetchRadar() {
+      try {
+        const res = await fetch("/api/radar", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        renderRadar(data);
+      } catch (_) {}
+    }
+
+    /* --- Tasks --- */
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[c]));
+    }
+
+    function renderTasks(tasks) {
+      const sig = JSON.stringify(tasks);
+      if (sig === lastTasksSig) return;
+      lastTasksSig = sig;
+
+      const openCount = tasks.filter((t) => !t.done).length;
+      $("tasks-count").textContent = String(openCount);
+
+      const listEl = $("tasks-list");
+      if (!tasks.length) {
+        listEl.innerHTML = `<div class="tasks-empty"><div>На сегодня задач нет</div><div style="font-size:0.84rem;">Добавь с телефона: ${escapeHtml(location.host)}/tasks</div></div>`;
+        return;
+      }
+
+      listEl.innerHTML = tasks.map((t) => `
+        <div class="task-item${t.priority ? " priority" : ""}${t.done ? " done" : ""}" data-id="${escapeHtml(t.id)}" data-done="${t.done ? "1" : "0"}">
+          <span class="task-check" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </span>
+          <span class="task-text">${escapeHtml(t.text)}</span>
+        </div>
+      `).join("");
+
+      listEl.querySelectorAll(".task-item").forEach((el) => {
+        el.addEventListener("click", async () => {
+          const id = el.getAttribute("data-id");
+          const nextDone = el.getAttribute("data-done") !== "1";
+          el.classList.toggle("done", nextDone);
+          el.setAttribute("data-done", nextDone ? "1" : "0");
+          try {
+            await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ done: nextDone }),
+            });
+            lastTasksSig = "";
+            fetchTasks();
+          } catch (_) {}
+        });
+      });
+    }
+
+    async function fetchTasks() {
+      try {
+        const res = await fetch("/api/tasks", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        renderTasks(data.tasks || []);
+      } catch (_) {}
+    }
+
+    /* --- Subtle burn-in shift --- */
+    const DRIFTS = [[0, 0], [3, 2], [-2, 3], [-3, -2], [2, -3]];
+    function shiftScreen() {
+      shiftIdx = (shiftIdx + 1) % DRIFTS.length;
+      const [dx, dy] = DRIFTS[shiftIdx];
+      dashboardEl.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+
+    /* --- Boot --- */
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    try {
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      if (cached && cached.data && cached.ts) renderWeather(cached.data, cached.ts, true);
+    } catch (_) {}
+
+    fetchWeather();
+    setInterval(fetchWeather, WEATHER_REFRESH_MS);
+
+    fetchRadar();
+    setInterval(fetchRadar, RADAR_REFRESH_MS);
+
+    fetchTasks();
+    setInterval(fetchTasks, TASKS_REFRESH_MS);
+
+    setInterval(shiftScreen, BURN_IN_INTERVAL_MS);
+  </script>
+</body>
+</html>

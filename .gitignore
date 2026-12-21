@@ -1,0 +1,14 @@
+# Local data & runtime artifacts
+data/
+*.tmp
+__pycache__/
+*.py[cod]
+
+# Local debug / verification screenshots
+*.png
+!docs/*.png
+
+# Secrets / environment
+.env
+*.key
+token*
