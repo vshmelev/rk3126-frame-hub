@@ -105,8 +105,7 @@
       --task-check-border: rgba(168, 153, 134, 0.28);
     }
 
-    body[data-theme="night"] .clock-seconds,
-    body[data-theme="night"] .radar-sweep-layer {
+    body[data-theme="night"] .clock-seconds {
       display: none;
     }
     body[data-theme="night"] .weather-icon svg,
@@ -315,37 +314,23 @@
       justify-content: center;
     }
 
-    /* Pure GPU-composited disk + sweep behind the SVG (no SVG clip-path repaint) */
+    /* Static radar disk background (zero continuous repaint on RK3126) */
     .radar-disk-bg {
       position: absolute;
       width: 88%;
       height: 88%;
       border-radius: 50%;
       background:
-        radial-gradient(circle at 50% 50%, rgba(108, 180, 255, 0.08) 0%, transparent 72%),
+        radial-gradient(circle at 50% 50%, rgba(108, 180, 255, 0.11) 0%, rgba(108, 180, 255, 0.03) 55%, transparent 78%),
         var(--radar-bg);
       overflow: hidden;
       pointer-events: none;
-      transform: translateZ(0);
     }
 
-    .radar-sweep-layer {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      background: conic-gradient(
-        from 0deg,
-        rgba(108, 180, 255, 0) 0deg,
-        rgba(108, 180, 255, 0) 300deg,
-        rgba(108, 180, 255, 0.14) 354deg,
-        rgba(108, 180, 255, 0.34) 359deg,
-        rgba(108, 180, 255, 0) 360deg
-      );
-      will-change: transform;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
-      transform: translate3d(0, 0, 0);
-      animation: sweepSpin 8s linear infinite;
+    body[data-theme="night"] .radar-disk-bg {
+      background:
+        radial-gradient(circle at 50% 50%, rgba(168, 153, 134, 0.05) 0%, transparent 70%),
+        var(--radar-bg);
     }
 
     .radar-svg {
@@ -354,11 +339,6 @@
       width: 100%;
       height: 100%;
       display: block;
-    }
-
-    @keyframes sweepSpin {
-      from { transform: rotate3d(0, 0, 1, 0deg); }
-      to   { transform: rotate3d(0, 0, 1, 360deg); }
     }
 
     @keyframes pulseRing {
@@ -830,9 +810,7 @@
 
         <div class="radar-stage">
           <div class="radar-box">
-            <div class="radar-disk-bg" aria-hidden="true">
-              <div class="radar-sweep-layer"></div>
-            </div>
+            <div class="radar-disk-bg" aria-hidden="true"></div>
             <svg class="radar-svg" id="radar-svg" viewBox="0 0 400 400" role="img" aria-label="Карта радара">
               <!-- Outer ring border -->
               <circle cx="200" cy="200" r="176" fill="none" stroke="var(--radar-ring)" stroke-width="1.5" />
@@ -1301,6 +1279,16 @@
       iconG.setAttribute("class", "plane-icon");
       iconG.style.transition = "none";
 
+      const leader = document.createElementNS(SVG_NS, "line");
+      leader.setAttribute("x1", "0");
+      leader.setAttribute("y1", "-9");
+      leader.setAttribute("x2", "0");
+      leader.setAttribute("y2", "-24");
+      leader.setAttribute("stroke-width", "1.3");
+      leader.setAttribute("stroke-linecap", "round");
+      leader.setAttribute("opacity", "0.5");
+      iconG.appendChild(leader);
+
       const plane = document.createElementNS(SVG_NS, "path");
       plane.setAttribute("d", PLANE_PATH);
       iconG.appendChild(plane);
@@ -1315,7 +1303,7 @@
       label.setAttribute("stroke-linejoin", "round");
       g.appendChild(label);
 
-      return { g, pulse, iconG, plane, label, track: null, isNew: true };
+      return { g, pulse, iconG, leader, plane, label, track: null, isNew: true };
     }
 
     function renderRadar(data) {
@@ -1362,7 +1350,9 @@
         }
 
         entry.pulse.style.display = isNearest ? "" : "none";
-        entry.plane.setAttribute("fill", isNearest ? "var(--radar-plane-near)" : "var(--radar-plane)");
+        const colorVar = isNearest ? "var(--radar-plane-near)" : "var(--radar-plane)";
+        entry.plane.setAttribute("fill", colorVar);
+        entry.leader.setAttribute("stroke", colorVar);
         entry.label.setAttribute("fill", isNearest ? "var(--radar-plane-near)" : "var(--radar-label)");
         entry.label.setAttribute("font-size", isNearest ? "12" : "10.5");
         entry.label.setAttribute("font-weight", isNearest ? "700" : "500");
