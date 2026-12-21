@@ -1,6 +1,6 @@
 # rk3126-frame-hub
 
-Lightweight modular dashboard for **Wozinsky WRC-32** and similar **Rockchip RK3126 / Android 6.0.1 / Frameo** digital photo frames (`1280×800`), powered by a **Raspberry Pi 4** using only the Python 3 standard library (no npm, pip, or heavy frameworks).
+Lightweight modular dashboard for **Android / Frameo digital photo frames** (10.1" `1280×800`, RK3126 and similar low-power hardware) and old Android tablets, powered by a **Raspberry Pi 4** using only the Python 3 standard library (no npm, pip, or heavy frameworks).
 
 ![Dashboard (day mode)](docs/dashboard.png)
 
@@ -113,8 +113,68 @@ systemctl --user enable --now frame-hub.service
 - `GET /api/radar`, `GET /api/markets`, `GET /api/health`
 - `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/<id>`, `DELETE /api/tasks/<id>`, `POST /api/tasks/clear-done`
 
-## Device Setup Notes (Wozinsky WRC-32)
+## Compatible Frames & Hardware
 
-- Android 6.0.1 (`rk312x`), `1280×800`, WebView 107.
-- Runs inside **Fully Kiosk Browser** (with `Kiosk Mode` + `Disable Home Button` enabled and selected as the default `ALWAYS` Home app so it auto-launches on boot without touching or disabling Frameo).
-- Point Fully Kiosk `Start URL` to `http://<pi-ip>:8081`.
+This project is **not tied to a single brand or model**. It works on almost any **Android-based digital photo frame** or spare tablet that meets these basic requirements:
+
+- **Android 6.0+** with Wi-Fi and access to **ADB / Developer Options** (or sideloading APKs via USB).
+- **1280×800** (or any similar landscape resolution — CSS scales cleanly).
+- An updated **Android System WebView / Chromium** (or a kiosk browser such as **Fully Kiosk Browser**).
+- Low RAM / weak CPU is fine: the UI avoids heavy frameworks, `backdrop-filter` blur, and continuous SVG repaints.
+
+Common families that fit well:
+- **Frameo-based Wi-Fi frames** (many 10.1" / 15.6" clones built on **Rockchip RK3126 / RK3128** or **Allwinner A33 / A64** — typically expose an *ADB access* toggle right inside *Frameo Settings → About*).
+- Other Android photo frames & smart calendars (e.g., **Uhale**, **AEEZO**, **Dragon Touch**, **Skylight**, **Biuframe** — availability of ADB varies by firmware).
+- Any spare **Android tablet** running Fully Kiosk Browser or fullscreen Chrome.
+
+> **Tested example:** [Wozinsky WRC-32 (Memo 10.1" WiFi Frameo)](https://shop.wozinsky.com/pl/products/ramka-na-zdjecia-cyfrowa-brazowa-memo-10-1-wifi-z-aplikacja-frameo-32-gb-197001.html) — Android 6.0.1 (`rk312x`), `1280×800`, WebView 107.
+
+### Kiosk Setup (Fully Kiosk Browser, reversible & no root)
+
+On Frameo-style frames where the stock app is the sole `HOME` activity:
+1. Enable **ADB** in the frame settings and install **Fully Kiosk Browser** (`v1.61.x` supports Android 6.0.1).
+2. Set `Start URL` to `http://<pi-ip>:8081` (and enable `Keep Screen On`).
+3. To auto-launch on reboot without touching or removing Frameo:
+   - Enable **`Kiosk Mode`** + **`Disable Home Button`** (leave `Disable Other Apps` off if you still want access to Frameo/Settings).
+   - Grant **`Display Over Other Apps`** and **`Read Device Storage`** when prompted.
+   - Select **`Fully Kiosk Browser` → `ALWAYS`** in the Android *Select a Home app* dialog.
+   - Note: `Kiosk Mode` is a **PLUS** feature in Fully Kiosk (free to test with a watermark; one-time per-device license removes it). Change the default Kiosk PIN (`1234`) when ready.
+
+## Flightradar24 (ADS-B) Setup on Raspberry Pi
+
+The `radar` widget starts in **`DEMO`** mode and switches to **`LIVE ADS-B`** automatically as soon as local `aircraft.json` data appears — no code changes required.
+
+### Hardware
+- A Raspberry Pi (tested on **Pi 4**).
+- A **1090 MHz ADS-B USB SDR receiver** (e.g., **AirNav RadarBox FlightStick**, **RTL-SDR Blog**, or **FlightAware Pro Stick**).
+- A **1090 MHz antenna** placed as close to a window or balcony as possible (indoor placement deep inside a room severely reduces range).
+
+### Installing `fr24feed` on existing Raspberry Pi OS
+
+> **Important:** Do **not** flash the full Pi24 SD card image if you already run this dashboard (or other services) on your Raspberry Pi OS — install `fr24feed` on top of your existing system instead.
+
+1. Run the official Flightradar24 installer:
+   ```bash
+   sudo bash -c "$(wget -O - https://repo-feed.flightradar24.com/install_fr24_rpi.sh)"
+   ```
+2. Complete the setup wizard (`fr24feed --signup`) with your email and receiver coordinates (select `dvbt` / `dump1090` if using a USB SDR stick).
+3. Ensure `dump1090` publishes local web/JSON output (port **`8080`** is kept free specifically for this — `frame-hub` runs on **`8081`**):
+   - Open the FR24 feeder UI at `http://<pi-ip>:8754` → **Settings**.
+   - If using the built-in `dump1090`, make sure `--net` is enabled in **Process Arguments** so `http://127.0.0.1:8080/data/aircraft.json` is served locally.
+4. Restart the feeder if you changed settings:
+   ```bash
+   sudo systemctl restart fr24feed
+   ```
+
+### Supported Live Data Sources (auto-detected)
+
+`widgets/radar.py` automatically polls the first fresh source it finds:
+- `/run/readsb/aircraft.json`
+- `/run/dump1090-fa/aircraft.json`
+- `/run/dump1090-mutability/aircraft.json`
+- `/var/run/dump1090-fa/aircraft.json`
+- `/usr/lib/fr24/public_html/data/aircraft.json`
+- `http://127.0.0.1:8080/data/aircraft.json`
+- `http://127.0.0.1/dump1090/data/aircraft.json`
+
+Once detected, the radar badge flips to **`LIVE ADS-B`**, tracks daily unique aircraft & max range, and reads optional feeder status from `http://127.0.0.1:8754/monitor.json`. *(Tip: active Flightradar24 feeders also qualify for a free **Flightradar24 Business** subscription.)*

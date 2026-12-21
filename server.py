@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Modular local hub server for RK3126 / Wozinsky WRC-32 photo frame dashboards.
+"""Modular local hub server for Android / Frameo photo frame dashboards.
 
 Serves:
   - /                    Frame dashboard (driven by data/config.json)
