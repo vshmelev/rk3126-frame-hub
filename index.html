@@ -11,8 +11,8 @@
       --bg-1: #0c1320;
       --glow-1: rgba(56, 118, 209, 0.16);
       --glow-2: rgba(102, 74, 186, 0.11);
-      --surface: rgba(255, 255, 255, 0.044);
-      --surface-soft: rgba(255, 255, 255, 0.028);
+      --surface: rgba(17, 23, 36, 0.80);
+      --surface-soft: rgba(255, 255, 255, 0.032);
       --surface-border: rgba(255, 255, 255, 0.09);
       --divider: rgba(255, 255, 255, 0.08);
       --text-primary: #f2f5fa;
@@ -78,7 +78,7 @@
       --bg-1: #020203;
       --glow-1: transparent;
       --glow-2: transparent;
-      --surface: rgba(255, 224, 186, 0.025);
+      --surface: rgba(14, 12, 10, 0.86);
       --surface-soft: rgba(255, 224, 186, 0.016);
       --surface-border: rgba(255, 224, 186, 0.065);
       --divider: rgba(255, 224, 186, 0.055);
@@ -166,8 +166,6 @@
       background: var(--surface);
       border: 1px solid var(--surface-border);
       border-radius: 22px;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
       box-shadow: 0 14px 40px rgba(0, 0, 0, 0.30);
       overflow: hidden;
       transition: background 0.8s ease, border-color 0.8s ease;
@@ -311,6 +309,7 @@
       height: 100%;
       max-height: 450px;
       max-width: 450px;
+      transform: translateZ(0);
     }
 
     @keyframes sweepSpin {
@@ -319,17 +318,31 @@
     }
 
     @keyframes pulseRing {
-      0%   { r: 8; opacity: 0.75; }
-      100% { r: 22; opacity: 0; }
+      0%   { transform: scale(0.75); opacity: 0.8; }
+      100% { transform: scale(2.15); opacity: 0; }
     }
 
     .radar-sweep {
       transform-origin: 200px 200px;
+      will-change: transform;
       animation: sweepSpin 10s linear infinite;
     }
 
+    .plane-node {
+      transition: transform 2.05s linear;
+      will-change: transform;
+    }
+
+    .plane-icon {
+      transition: transform 1.2s linear;
+      will-change: transform;
+    }
+
     .pulse-ring {
-      animation: pulseRing 2.2s ease-out infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+      will-change: transform, opacity;
+      animation: pulseRing 2.4s ease-out infinite;
     }
 
     .radar-footer {
@@ -1227,9 +1240,14 @@
       }
     }
 
-    /* --- Radar --- */
+    /* --- Radar (keyed SVG nodes + smooth CSS transitions) --- */
     const RADAR_RADIUS_PX = 176;
     const SVG_NS = "http://www.w3.org/2000/svg";
+    const PLANE_PATH = "M0,-9 L2.2,-2 L8,1.5 L8,3.2 L2.2,1.6 L1.8,6.5 L4,8.2 L4,9.5 L0,8.2 L-4,9.5 L-4,8.2 L-1.8,6.5 L-2.2,1.6 L-8,3.2 L-8,1.5 L-2.2,-2 Z";
+    const planeNodes = new Map();
+    let lastRadarBadge = "";
+    let lastNearestSig = "";
+    let lastStatsSig = "";
 
     function polarToXY(distKm, bearingDeg, maxKm) {
       const r = Math.min(1, distKm / maxKm) * RADAR_RADIUS_PX;
@@ -1237,83 +1255,137 @@
       return [200 + r * Math.sin(rad), 200 - r * Math.cos(rad)];
     }
 
+    function unwrapAngle(prev, next) {
+      let delta = ((next - prev + 540) % 360) - 180;
+      if (delta === -180) delta = 180;
+      return prev + delta;
+    }
+
+    function createPlaneNode() {
+      const g = document.createElementNS(SVG_NS, "g");
+      g.setAttribute("class", "plane-node");
+      g.style.transition = "none";
+
+      const pulse = document.createElementNS(SVG_NS, "circle");
+      pulse.setAttribute("class", "pulse-ring");
+      pulse.setAttribute("cx", "0");
+      pulse.setAttribute("cy", "0");
+      pulse.setAttribute("r", "10");
+      pulse.setAttribute("fill", "none");
+      pulse.setAttribute("stroke", "var(--radar-plane-near)");
+      pulse.setAttribute("stroke-width", "1.4");
+      pulse.style.display = "none";
+      g.appendChild(pulse);
+
+      const iconG = document.createElementNS(SVG_NS, "g");
+      iconG.setAttribute("class", "plane-icon");
+      iconG.style.transition = "none";
+
+      const plane = document.createElementNS(SVG_NS, "path");
+      plane.setAttribute("d", PLANE_PATH);
+      iconG.appendChild(plane);
+      g.appendChild(iconG);
+
+      const label = document.createElementNS(SVG_NS, "text");
+      label.setAttribute("x", "10");
+      label.setAttribute("y", "-6");
+      label.setAttribute("paint-order", "stroke");
+      label.setAttribute("stroke", "rgba(6, 12, 24, 0.85)");
+      label.setAttribute("stroke-width", "3");
+      label.setAttribute("stroke-linejoin", "round");
+      g.appendChild(label);
+
+      return { g, pulse, iconG, plane, label, track: null, isNew: true };
+    }
+
     function renderRadar(data) {
-      const badge = $("radar-badge");
-      const badgeText = $("radar-badge-text");
       const isLive = data.mode === "live";
-      badge.className = isLive ? "badge live" : "badge";
-      badgeText.textContent = isLive ? "LIVE ADS-B" : "ДЕМО · ждём антенну";
+      const badgeKey = isLive ? "live" : "demo";
+      if (badgeKey !== lastRadarBadge) {
+        lastRadarBadge = badgeKey;
+        const badge = $("radar-badge");
+        badge.className = isLive ? "badge live" : "badge";
+        $("radar-badge-text").textContent = isLive ? "LIVE ADS-B" : "ДЕМО · ждём антенну";
+      }
 
       const planesLayer = $("radar-planes");
       const maxKm = data.range_km || 110;
       const list = data.aircraft || [];
       const nearest = data.nearest || null;
+      const activeIds = new Set();
 
-      const frag = document.createDocumentFragment();
       list.forEach((ac, idx) => {
-        const [x, y] = polarToXY(ac.distance_km, ac.bearing_deg, maxKm);
-        const isNearest = nearest && ac.hex === nearest.hex && idx === 0;
-        const g = document.createElementNS(SVG_NS, "g");
-        g.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+        const key = ac.hex || ac.callsign || `ac-${idx}`;
+        activeIds.add(key);
 
-        if (isNearest) {
-          const pulse = document.createElementNS(SVG_NS, "circle");
-          pulse.setAttribute("class", "pulse-ring");
-          pulse.setAttribute("cx", "0");
-          pulse.setAttribute("cy", "0");
-          pulse.setAttribute("r", "10");
-          pulse.setAttribute("fill", "none");
-          pulse.setAttribute("stroke", "var(--radar-plane-near)");
-          pulse.setAttribute("stroke-width", "1.4");
-          g.appendChild(pulse);
+        const [x, y] = polarToXY(ac.distance_km, ac.bearing_deg, maxKm);
+        const isNearest = Boolean(nearest && ac.hex === nearest.hex && idx === 0);
+        const targetTrack = typeof ac.track === "number" ? ac.track : 0;
+
+        let entry = planeNodes.get(key);
+        if (!entry) {
+          entry = createPlaneNode();
+          entry.track = targetTrack;
+          entry.g.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+          entry.iconG.style.transform = `rotate(${entry.track.toFixed(1)}deg)`;
+          planesLayer.appendChild(entry.g);
+          planeNodes.set(key, entry);
+          requestAnimationFrame(() => {
+            entry.g.style.transition = "";
+            entry.iconG.style.transition = "";
+            entry.isNew = false;
+          });
+        } else {
+          entry.track = unwrapAngle(entry.track, targetTrack);
+          entry.g.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+          entry.iconG.style.transform = `rotate(${entry.track.toFixed(1)}deg)`;
         }
 
-        const iconG = document.createElementNS(SVG_NS, "g");
-        iconG.setAttribute("transform", `rotate(${ac.track || 0})`);
-        const plane = document.createElementNS(SVG_NS, "path");
-        plane.setAttribute("d", "M0,-9 L2.2,-2 L8,1.5 L8,3.2 L2.2,1.6 L1.8,6.5 L4,8.2 L4,9.5 L0,8.2 L-4,9.5 L-4,8.2 L-1.8,6.5 L-2.2,1.6 L-8,3.2 L-8,1.5 L-2.2,-2 Z");
-        plane.setAttribute("fill", isNearest ? "var(--radar-plane-near)" : "var(--radar-plane)");
-        iconG.appendChild(plane);
-        g.appendChild(iconG);
-
-        const label = document.createElementNS(SVG_NS, "text");
-        label.setAttribute("x", "10");
-        label.setAttribute("y", "-6");
-        label.setAttribute("fill", isNearest ? "var(--radar-plane-near)" : "var(--radar-label)");
-        label.setAttribute("font-size", isNearest ? "12" : "10.5");
-        label.setAttribute("font-weight", isNearest ? "700" : "500");
-        label.setAttribute("paint-order", "stroke");
-        label.setAttribute("stroke", "rgba(6, 12, 24, 0.85)");
-        label.setAttribute("stroke-width", "3");
-        label.setAttribute("stroke-linejoin", "round");
-        label.textContent = ac.callsign || "";
-        g.appendChild(label);
-
-        frag.appendChild(g);
+        entry.pulse.style.display = isNearest ? "" : "none";
+        entry.plane.setAttribute("fill", isNearest ? "var(--radar-plane-near)" : "var(--radar-plane)");
+        entry.label.setAttribute("fill", isNearest ? "var(--radar-plane-near)" : "var(--radar-label)");
+        entry.label.setAttribute("font-size", isNearest ? "12" : "10.5");
+        entry.label.setAttribute("font-weight", isNearest ? "700" : "500");
+        const nextText = ac.callsign || "";
+        if (entry.label.textContent !== nextText) {
+          entry.label.textContent = nextText;
+        }
       });
 
-      planesLayer.innerHTML = "";
-      planesLayer.appendChild(frag);
+      for (const [key, entry] of planeNodes.entries()) {
+        if (!activeIds.has(key)) {
+          if (entry.g.parentNode) entry.g.parentNode.removeChild(entry.g);
+          planeNodes.delete(key);
+        }
+      }
 
       if (nearest) {
-        $("nearest-callsign").textContent = nearest.callsign || "—";
         const parts = [`${nearest.distance_km.toFixed(0)} км`];
         if (nearest.alt_m != null) parts.push(`${nearest.alt_m.toLocaleString("ru-RU")} м`);
         if (nearest.speed_kmh != null) parts.push(`${nearest.speed_kmh} км/ч`);
-        $("nearest-meta").textContent = parts.join(" · ");
-      } else {
+        const metaText = parts.join(" · ");
+        const sig = `${nearest.callsign}|${metaText}`;
+        if (sig !== lastNearestSig) {
+          lastNearestSig = sig;
+          $("nearest-callsign").textContent = nearest.callsign || "—";
+          $("nearest-meta").textContent = metaText;
+        }
+      } else if (lastNearestSig !== "none") {
+        lastNearestSig = "none";
         $("nearest-callsign").textContent = "—";
         $("nearest-meta").textContent = "Небо чистое";
       }
 
       const st = data.stats || {};
-      $("stat-inrange").textContent = String(st.in_range ?? list.length);
-      if (isLive) {
-        $("stat-second-label").textContent = "Макс. км";
-        $("stat-second").textContent = st.max_range_km ? `${Math.round(st.max_range_km)}` : "—";
-      } else {
-        $("stat-second-label").textContent = "Режим";
-        $("stat-second").textContent = "Демо";
+      const inRangeText = String(st.in_range ?? list.length);
+      const secLabel = isLive ? "Макс. км" : "Режим";
+      const secVal = isLive ? (st.max_range_km ? `${Math.round(st.max_range_km)}` : "—") : "Демо";
+      const stSig = `${inRangeText}|${secLabel}|${secVal}`;
+      if (stSig !== lastStatsSig) {
+        lastStatsSig = stSig;
+        $("stat-inrange").textContent = inRangeText;
+        $("stat-second-label").textContent = secLabel;
+        $("stat-second").textContent = secVal;
       }
     }
 

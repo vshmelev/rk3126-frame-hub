@@ -601,11 +601,11 @@ class RadarService:
         elapsed = now_ts - self._boot_ts
         demo_aircraft: list[dict[str, Any]] = []
         orbit_specs = (
-            {"radius_km": 21.0, "base_brg": 35.0,  "deg_per_sec": 1.3},
-            {"radius_km": 42.0, "base_brg": 135.0, "deg_per_sec": -0.9},
-            {"radius_km": 60.0, "base_brg": 215.0, "deg_per_sec": 0.7},
-            {"radius_km": 78.0, "base_brg": 305.0, "deg_per_sec": -0.6},
-            {"radius_km": 92.0, "base_brg": 82.0,  "deg_per_sec": 0.5},
+            {"radius_km": 22.0, "base_brg": 35.0,  "deg_per_sec": 0.9},
+            {"radius_km": 42.0, "base_brg": 125.0, "deg_per_sec": -0.65},
+            {"radius_km": 60.0, "base_brg": 210.0, "deg_per_sec": 0.5},
+            {"radius_km": 78.0, "base_brg": 300.0, "deg_per_sec": -0.4},
+            {"radius_km": 92.0, "base_brg": 65.0,  "deg_per_sec": 0.35},
         )
         for idx, (fl, orb) in enumerate(zip(self.DEMO_FLIGHTS, orbit_specs)):
             bearing = (orb["base_brg"] + elapsed * orb["deg_per_sec"]) % 360.0
