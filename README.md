@@ -4,7 +4,19 @@ Lightweight modular dashboard for **Android / Frameo digital photo frames** (10.
 
 ![Dashboard (day mode)](docs/dashboard.png)
 
-## Built-in Widgets
+## Dashboard Pages (Left Tab Rail)
+
+Configured via `pages[]` and `layout` in `data/config.json` (`idle_return_min`: `0` = never return, default `120` min):
+
+- **`home`** — calm overview: large clock & date, compact weather, radar summary, top active/urgent tasks (with overdue/≤15 min banner), and a static bottom strip of your core market tickers (tap any card to jump to its detailed page).
+- **`radar`** — large ADS-B SVG scope (heading vectors, keyed smooth plane interpolation) plus a live aircraft table (`callsign`, distance, altitude, speed, heading, climb/descent) and daily stats.
+- **`weather`** — detailed current metrics (feels-like, humidity, wind, pressure, UV max, sunrise/sunset), **7-day selectable forecast**, and an **hourly breakdown** with SVG temperature curve (tap any day to inspect its hours).
+- **`tasks`** — full-screen task manager with filters (`Active`, `Urgent / overdue`, `Today`, `Done`), overdue/≤15 min alert banner, and one-tap `Done` / `+1 h` snooze buttons.
+- **`markets`** — **all 4 market groups simultaneously** in a `2×2` grid (`Core`, `Macro`, `Gainers`, `Losers`) with 5-day sparklines and strong-move highlights (`highlight_pct`).
+
+The `Auto / Day / Night` toggle sits at the bottom of the left rail. Live mini-badges on the rail show overdue task count (red) and `LIVE ADS-B` status (green dot).
+
+## Built-in Widget Backends
 
 Configured via `data/config.json` (copied from `config.example.json` if absent):
 

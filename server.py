@@ -164,10 +164,11 @@ class HubHandler(BaseHTTPRequestHandler):
                 "timezone": loc["timezone"],
                 "source": loc["source"],
                 "radar_range_km": radar_range,
-                # Structured config for modular dashboard
+                # Structured config for modular multi-page dashboard
                 "location": loc,
-                "layout": cfg.get("layout", {"mode": "grid", "columns": ["left", "right"]}),
+                "layout": cfg.get("layout", {"default_page": "home", "idle_return_min": 120}),
                 "theme": cfg.get("theme", {"night_start": "22:30", "night_end": "07:00"}),
+                "pages": cfg.get("pages", []),
                 "widgets": cfg.get("widgets", []),
             }
             self._send_json(HTTPStatus.OK, payload)
@@ -220,6 +221,7 @@ class HubHandler(BaseHTTPRequestHandler):
                 "location_source": loc["source"],
                 "city": loc["city"],
                 "timezone": loc["timezone"],
+                "pages": [p.get("id") for p in cfg.get("pages", []) if p.get("enabled", True)],
                 "widgets": enabled_widgets,
                 "tasks_total": len(tasks),
                 "tasks_open": sum(1 for t in tasks if not t.get("done")),
