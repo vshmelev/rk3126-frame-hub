@@ -1023,7 +1023,15 @@
       color: var(--text-secondary);
       font-variant-numeric: tabular-nums;
     }
-    .sh-power-chart { width: 100%; height: 96px; display: block; flex: 0 0 auto; }
+    .sh-power-chart { width: 100%; height: 92px; display: block; flex: 0 0 auto; }
+    .sh-power-axis {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      padding: 0 2px;
+    }
 
     .sh-setup {
       padding: 24px 26px;
@@ -2835,11 +2843,11 @@
         const minW = Math.min(...vals), maxW = Math.max(...vals);
         const wSpan = Math.max(10, maxW - minW);
         const coords = pts.map((p) => {
-          const x = 14 + ((p[0] - minT) / tSpan) * 1092;
-          const y = 94 - ((p[1] - minW) / wSpan) * 76;
+          const x = ((p[0] - minT) / tSpan) * 1000;
+          const y = 92 - ((p[1] - minW) / wSpan) * 80;
           return `${x.toFixed(1)},${y.toFixed(1)}`;
         });
-        const area = `14,102 ${coords.join(" ")} 1106,102`;
+        const area = `0,100 ${coords.join(" ")} 1000,100`;
         const tStart = hmFmt.format(new Date(minT * 1000));
         const tMid = hmFmt.format(new Date(((minT + maxT) / 2) * 1000));
         const tEnd = hmFmt.format(new Date(maxT * 1000));
@@ -2849,14 +2857,16 @@
               <span>Мощность за 24 ч</span>
               <span>мин ${Math.round(powerHistory.min_w ?? minW)} Вт · ср. ${Math.round(powerHistory.avg_w ?? 0)} Вт · макс ${Math.round(powerHistory.max_w ?? maxW)} Вт</span>
             </div>
-            <svg class="sh-power-chart" viewBox="0 0 1120 132" preserveAspectRatio="xMidYMid meet">
-              <line x1="14" y1="102" x2="1106" y2="102" stroke="var(--divider)" stroke-width="1" />
-              <polygon points="${area}" fill="rgba(108,180,255,0.14)" />
-              <polyline points="${coords.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
-              <text x="14" y="122" fill="var(--text-muted)" font-size="14">${esc(tStart)}</text>
-              <text x="560" y="122" text-anchor="middle" fill="var(--text-muted)" font-size="14">${esc(tMid)}</text>
-              <text x="1106" y="122" text-anchor="end" fill="var(--text-muted)" font-size="14">${esc(tEnd)}</text>
+            <svg class="sh-power-chart" viewBox="0 0 1000 100" preserveAspectRatio="none">
+              <line x1="0" y1="99.5" x2="1000" y2="99.5" stroke="var(--divider)" stroke-width="1" vector-effect="non-scaling-stroke" />
+              <polygon points="${area}" fill="rgba(108,180,255,0.15)" />
+              <polyline points="${coords.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
             </svg>
+            <div class="sh-power-axis">
+              <span>${esc(tStart)}</span>
+              <span>${esc(tMid)}</span>
+              <span>${esc(tEnd)}</span>
+            </div>
           </div>
         `;
       } else {
