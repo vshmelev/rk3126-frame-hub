@@ -2728,6 +2728,19 @@
         };
       };
       const cols = ["p1", "p2", "p3", "total"].map((k) => buckets[k]).filter((b) => b.power || b.current || b.voltage);
+      const phaseVoltages = ["p1", "p2", "p3"]
+        .map((k) => buckets[k].voltage)
+        .filter((e) => e && e.available)
+        .map((e) => Number(e.state))
+        .filter((n) => Number.isFinite(n) && n > 0);
+      const avgVoltage = phaseVoltages.length
+        ? phaseVoltages.reduce((a, b) => a + b, 0) / phaseVoltages.length
+        : (buckets.total.voltage && buckets.total.voltage.available
+          ? (() => {
+              const tv = Number(buckets.total.voltage.state);
+              return Number.isFinite(tv) ? (tv > 400 ? tv / 3 : tv) : null;
+            })()
+          : null);
       const html = `
         <div class="sh-section-title">Электросеть (3 фазы)</div>
         <div class="card sh-power-card">
@@ -2735,7 +2748,9 @@
             ${cols.map((b) => {
               const p = fmtVal(b.power, b.isTotal ? 0 : 1, "Вт");
               const c = fmtVal(b.current, 2, "A");
-              const v = fmtVal(b.voltage, 0, "В");
+              const v = b.isTotal && avgVoltage != null
+                ? { v: `~${Math.round(avgVoltage)}`, u: "В (ср.)" }
+                : fmtVal(b.voltage, 0, "В");
               return `
                 <div class="sh-phase-box${b.isTotal ? " total" : ""}">
                   <span class="sh-phase-hdr">${esc(b.label)}</span>
@@ -2862,13 +2877,32 @@
       const sensors = entities.filter((e) => !e.controllable);
       const sum = data.summary || {};
 
+      const lightEnts = controls.filter((e) => e.domain === "light");
+      const switchEnts = controls.filter((e) => e.domain === "switch" || e.domain === "input_boolean");
+      const valveEnts = controls.filter((e) => e.domain === "valve");
+
       const stats = [];
       if (sum.alerts > 0) stats.push(`<div class="card sh-stat alert"><span class="sh-stat-lbl">Тревоги</span><span class="sh-stat-val">${sum.alerts}</span></div>`);
-      stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Свет вкл</span><span class="sh-stat-val">${sum.lights_on || 0}</span></div>`);
-      stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Розетки / реле</span><span class="sh-stat-val">${sum.switches_on || 0}</span></div>`);
-      if (sum.avg_temp != null) stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Средняя t°</span><span class="sh-stat-val">${sum.avg_temp.toFixed(1)}°</span></div>`);
+      if (lightEnts.length === 1) {
+        const isOn = lightEnts[0].state === "on";
+        stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Свет</span><span class="sh-stat-val" style="color:${isOn ? "var(--accent-warm)" : "var(--text-muted)"};">${isOn ? "ВКЛ" : "ВЫКЛ"}</span></div>`);
+      } else if (lightEnts.length > 1) {
+        stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Свет вкл</span><span class="sh-stat-val">${sum.lights_on || 0} / ${lightEnts.length}</span></div>`);
+      }
+      if (switchEnts.length === 1) {
+        const isOn = switchEnts[0].state === "on";
+        stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Розетки</span><span class="sh-stat-val" style="color:${isOn ? "var(--accent-warm)" : "var(--text-muted)"};">${isOn ? "ВКЛ" : "ВЫКЛ"}</span></div>`);
+      } else if (switchEnts.length > 1) {
+        stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Розетки / реле</span><span class="sh-stat-val">${sum.switches_on || 0} / ${switchEnts.length}</span></div>`);
+      }
+      if (valveEnts.length === 1) {
+        const closed = valveEnts[0].state === "closed";
+        stats.push(`<div class="card sh-stat${closed ? " alert" : ""}"><span class="sh-stat-lbl">Вода</span><span class="sh-stat-val" style="color:${closed ? "var(--down)" : "var(--ok)"};">${closed ? "ЗАКРЫТ" : "ОТКРЫТ"}</span></div>`);
+      } else if (sum.valves_closed > 0) {
+        stats.push(`<div class="card sh-stat alert"><span class="sh-stat-lbl">Вода закрыта</span><span class="sh-stat-val">${sum.valves_closed}</span></div>`);
+      }
+      if (sum.avg_temp != null) stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Температура</span><span class="sh-stat-val">${sum.avg_temp.toFixed(1)}°</span></div>`);
       if (sum.total_power_w != null) stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Мощность</span><span class="sh-stat-val">${Math.round(sum.total_power_w)} Вт</span></div>`);
-      if (sum.valves_closed > 0) stats.push(`<div class="card sh-stat alert"><span class="sh-stat-lbl">Вода закрыта</span><span class="sh-stat-val">${sum.valves_closed}</span></div>`);
 
       const controlsHtml = controls.length ? `
         <div class="sh-section-title">Управление</div>
@@ -2937,15 +2971,16 @@
             }
             const isOn = e.state === "on";
             const bright = e.domain === "light" && isOn && e.attributes?.brightness_pct != null ? ` · ${e.attributes.brightness_pct}%` : "";
+            const isMaster = e.entity_id.includes("main_module");
             return `
-              <div class="card sh-card${isOn ? " active" : ""}${unavail}" data-sh-toggle="${esc(e.entity_id)}">
+              <div class="card sh-card${isOn ? " active" : ""}${unavail}" data-sh-toggle="${esc(e.entity_id)}" data-sh-state="${esc(e.state)}" data-sh-name="${esc(dispName)}" data-sh-confirm="${isMaster ? "1" : "0"}" data-sh-domain="${esc(e.domain)}">
                 <div class="sh-card-top">
                   <div class="sh-icon">${ic}</div>
                   <span class="sh-pill">${esc(stTxt)}${bright}</span>
                 </div>
                 <div>
                   <div class="sh-name">${esc(dispName)}</div>
-                  <div class="sh-meta">${esc(DOMAIN_RU[e.domain] || e.domain)}</div>
+                  <div class="sh-meta">${esc(DOMAIN_RU[e.domain] || e.domain)}${isMaster ? " · с подтверждением" : ""}</div>
                 </div>
               </div>
             `;
@@ -2979,7 +3014,24 @@
       body.querySelectorAll("[data-sh-toggle]").forEach((el) => {
         el.addEventListener("click", () => {
           if (el.classList.contains("unavailable")) return;
-          callHomeService(el.getAttribute("data-sh-toggle"), "toggle");
+          const eid = el.getAttribute("data-sh-toggle");
+          if (el.getAttribute("data-sh-confirm") === "1") {
+            const isOn = el.getAttribute("data-sh-state") === "on";
+            const dom = el.getAttribute("data-sh-domain");
+            const name = el.getAttribute("data-sh-name") || eid;
+            const warn = isOn
+              ? (dom === "switch"
+                ? `Выключить общую линию «${name}»? Это может обесточить холодильник, роутер и Raspberry Pi.`
+                : `Выключить общую линию «${name}»? Освещение во всей квартире будет обесточено.`)
+              : `Включить общую линию «${name}»?`;
+            openConfirm(
+              isOn ? `Выключить «${name}»?` : `Включить «${name}»?`,
+              warn,
+              () => callHomeService(eid, "toggle")
+            );
+            return;
+          }
+          callHomeService(eid, "toggle");
         });
       });
       body.querySelectorAll("[data-sh-valve]").forEach((el) => {
