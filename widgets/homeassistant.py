@@ -1,0 +1,485 @@
+"""Home Assistant REST API bridge for Appartme and other smart-home entities.
+
+Uses only the Python 3 standard library.
+Credentials (URL and Long-Lived Access Token) are stored separately in
+`data/ha_secrets.json` (gitignored) and never exposed through `/api/config`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+DEFAULT_HA_URL = "http://127.0.0.1:8123"
+ENTITY_ID_RE = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+CONTROL_DOMAINS = ("light", "switch", "valve", "climate", "cover", "fan", "input_boolean")
+SENSOR_DOMAINS = ("sensor", "binary_sensor")
+SUPPORTED_DOMAINS = CONTROL_DOMAINS + SENSOR_DOMAINS
+
+ALLOWED_SERVICES: dict[str, tuple[str, ...]] = {
+    "light": ("turn_on", "turn_off", "toggle"),
+    "switch": ("turn_on", "turn_off", "toggle"),
+    "input_boolean": ("turn_on", "turn_off", "toggle"),
+    "fan": ("turn_on", "turn_off", "toggle"),
+    "valve": ("open_valve", "close_valve", "stop_valve", "toggle"),
+    "cover": ("open_cover", "close_cover", "stop_cover"),
+    "climate": ("set_temperature", "set_hvac_mode", "set_preset_mode"),
+}
+
+# Entities/classes worth prioritizing when user hasn't picked a custom list yet
+DOMAIN_ORDER = {
+    "valve": 0,
+    "climate": 1,
+    "light": 2,
+    "switch": 3,
+    "cover": 4,
+    "fan": 5,
+    "input_boolean": 6,
+    "binary_sensor": 7,
+    "sensor": 8,
+}
+
+EXCLUDED_ENTITY_SUBSTRINGS = (
+    "_firmware",
+    "_update",
+    "_signal_strength",
+    "_rssi",
+    "_last_seen",
+)
+
+
+def _normalize_url(url: str | None) -> str:
+    raw = str(url or "").strip().rstrip("/")
+    if not raw:
+        return DEFAULT_HA_URL
+    if not raw.startswith(("http://", "https://")):
+        raw = f"http://{raw}"
+    parsed = urlparse(raw)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("Invalid Home Assistant URL")
+    return raw
+
+
+def _compact_attributes(domain: str, attrs: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if domain == "climate":
+        for key in (
+            "current_temperature",
+            "temperature",
+            "min_temp",
+            "max_temp",
+            "target_temp_step",
+            "hvac_modes",
+            "hvac_action",
+            "preset_mode",
+            "preset_modes",
+        ):
+            if key in attrs and attrs[key] is not None:
+                out[key] = attrs[key]
+    elif domain == "light":
+        if attrs.get("brightness") is not None:
+            try:
+                out["brightness_pct"] = round(float(attrs["brightness"]) / 255.0 * 100)
+            except (TypeError, ValueError):
+                pass
+        if attrs.get("supported_color_modes") is not None:
+            out["supported_color_modes"] = attrs["supported_color_modes"]
+    elif domain == "cover":
+        if attrs.get("current_position") is not None:
+            out["current_position"] = attrs["current_position"]
+    elif domain == "valve":
+        if attrs.get("current_position") is not None:
+            out["current_position"] = attrs["current_position"]
+        if attrs.get("reports_position") is not None:
+            out["reports_position"] = bool(attrs["reports_position"])
+    return out
+
+
+class HomeAssistantService:
+    def __init__(self, secrets_file: Path) -> None:
+        self._secrets_file = secrets_file
+        self._lock = threading.Lock()
+        self._cache_ts: float = 0.0
+        self._cache_states: list[dict[str, Any]] | None = None
+        self._cache_version: str | None = None
+        self._cache_error: str | None = None
+        self._cache_ttl = 4.0
+
+    # ---------------- SECRETS ----------------
+    def _load_secrets(self) -> dict[str, str]:
+        env_url = os.environ.get("FRAME_HUB_HA_URL")
+        env_token = os.environ.get("FRAME_HUB_HA_TOKEN")
+        file_data: dict[str, Any] = {}
+        if self._secrets_file.is_file():
+            try:
+                raw = json.loads(self._secrets_file.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    file_data = raw
+            except Exception:
+                file_data = {}
+        url_raw = env_url if env_url is not None else file_data.get("url")
+        try:
+            url = _normalize_url(url_raw)
+        except ValueError:
+            url = DEFAULT_HA_URL
+        token = str(env_token if env_token is not None else (file_data.get("token") or "")).strip()
+        return {"url": url, "token": token}
+
+    def get_public_settings(self) -> dict[str, Any]:
+        sec = self._load_secrets()
+        return {
+            "url": sec["url"],
+            "has_token": bool(sec["token"]),
+            "env_managed": bool(os.environ.get("FRAME_HUB_HA_TOKEN")),
+        }
+
+    def save_settings(
+        self,
+        *,
+        url: str | None = None,
+        token: str | None = None,
+        clear_token: bool = False,
+    ) -> dict[str, Any]:
+        with self._lock:
+            current = self._load_secrets()
+            new_url = _normalize_url(url) if url is not None else current["url"]
+            if clear_token:
+                new_token = ""
+            elif token is not None and str(token).strip() != "":
+                new_token = str(token).strip()
+            else:
+                new_token = current["token"]
+
+            self._secrets_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._secrets_file.with_suffix(".tmp")
+            tmp.write_text(
+                json.dumps({"url": new_url, "token": new_token}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            os.replace(tmp, self._secrets_file)
+            try:
+                os.chmod(self._secrets_file, 0o600)
+            except OSError:
+                pass
+            self._invalidate_locked()
+        return self.test_connection()
+
+    def _invalidate_locked(self) -> None:
+        self._cache_ts = 0.0
+        self._cache_states = None
+        self._cache_error = None
+
+    def invalidate_cache(self) -> None:
+        with self._lock:
+            self._invalidate_locked()
+
+    # ---------------- HTTP ----------------
+    def _request_json(
+        self,
+        method: str,
+        path: str,
+        *,
+        url: str,
+        token: str,
+        payload: dict[str, Any] | None = None,
+        timeout: float = 5.0,
+    ) -> Any:
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        req = urllib.request.Request(f"{url}{path}", data=data, headers=headers, method=method)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="ignore")
+            return json.loads(raw) if raw.strip() else {}
+
+    def _translate_error(self, exc: Exception) -> str:
+        if isinstance(exc, urllib.error.HTTPError):
+            if exc.code == 401:
+                return "Неверный токен Home Assistant (401)"
+            if exc.code == 403:
+                return "Доступ запрещён токеном (403)"
+            if exc.code == 404:
+                return "Эндпоинт или объект не найден (404)"
+            return f"Ошибка Home Assistant (HTTP {exc.code})"
+        if isinstance(exc, urllib.error.URLError):
+            return f"Home Assistant недоступен ({exc.reason})"
+        return str(exc)
+
+    def test_connection(self) -> dict[str, Any]:
+        sec = self._load_secrets()
+        if not sec["token"]:
+            return {
+                "ok": False,
+                "url": sec["url"],
+                "has_token": False,
+                "reachable": False,
+                "ha_version": None,
+                "error": "Не задан Long-Lived Access Token",
+            }
+        try:
+            cfg = self._request_json("GET", "/api/config", url=sec["url"], token=sec["token"], timeout=5.0)
+            ver = str(cfg.get("version") or "") or None
+            with self._lock:
+                self._cache_version = ver
+            return {
+                "ok": True,
+                "url": sec["url"],
+                "has_token": True,
+                "reachable": True,
+                "ha_version": ver,
+                "error": None,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "url": sec["url"],
+                "has_token": True,
+                "reachable": False,
+                "ha_version": None,
+                "error": self._translate_error(exc),
+            }
+
+    def _fetch_raw_states(self, *, force: bool = False) -> tuple[list[dict[str, Any]] | None, str | None, str | None]:
+        sec = self._load_secrets()
+        if not sec["token"]:
+            return None, None, "Не задан токен Home Assistant"
+        now = time.time()
+        with self._lock:
+            if not force and self._cache_states is not None and (now - self._cache_ts) < self._cache_ttl:
+                return self._cache_states, self._cache_version, None
+
+        try:
+            states = self._request_json("GET", "/api/states", url=sec["url"], token=sec["token"], timeout=6.0)
+            if not isinstance(states, list):
+                raise ValueError("Unexpected /api/states response")
+            ver = self._cache_version
+            if not ver:
+                try:
+                    cfg = self._request_json("GET", "/api/config", url=sec["url"], token=sec["token"], timeout=3.0)
+                    ver = str(cfg.get("version") or "") or None
+                except Exception:
+                    ver = None
+            with self._lock:
+                self._cache_states = states
+                self._cache_ts = time.time()
+                self._cache_version = ver
+                self._cache_error = None
+            return states, ver, None
+        except Exception as exc:
+            err = self._translate_error(exc)
+            with self._lock:
+                self._cache_error = err
+                cached = self._cache_states
+                ver = self._cache_version
+            return cached, ver, err
+
+    # ---------------- FORMATTING ----------------
+    def _format_entity(self, raw: dict[str, Any], labels: dict[str, str] | None = None) -> dict[str, Any] | None:
+        entity_id = str(raw.get("entity_id") or "").strip()
+        if "." not in entity_id:
+            return None
+        domain = entity_id.split(".", 1)[0]
+        if domain not in SUPPORTED_DOMAINS:
+            return None
+        attrs = raw.get("attributes") if isinstance(raw.get("attributes"), dict) else {}
+        friendly = str(attrs.get("friendly_name") or entity_id).strip()
+        label = str((labels or {}).get(entity_id) or friendly).strip()
+        state_val = str(raw.get("state") or "unknown")
+        unit = attrs.get("unit_of_measurement")
+        return {
+            "entity_id": entity_id,
+            "domain": domain,
+            "name": label,
+            "friendly_name": friendly,
+            "state": state_val,
+            "available": state_val not in ("unavailable", "unknown"),
+            "controllable": domain in CONTROL_DOMAINS,
+            "unit": str(unit) if unit is not None else "",
+            "device_class": str(attrs.get("device_class") or ""),
+            "icon": str(attrs.get("icon") or ""),
+            "last_changed": str(raw.get("last_changed") or ""),
+            "attributes": _compact_attributes(domain, attrs),
+        }
+
+    def _auto_select(self, formatted: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Pick the most useful entities automatically if none are selected yet."""
+        def score(e: dict[str, Any]) -> tuple[int, int, str]:
+            eid = e["entity_id"].lower()
+            is_appartme = 0 if "appartme" in eid else 1
+            return (is_appartme, DOMAIN_ORDER.get(e["domain"], 99), e["name"].lower())
+
+        filtered = [
+            e for e in formatted
+            if not any(sub in e["entity_id"].lower() for sub in EXCLUDED_ENTITY_SUBSTRINGS)
+            and e["entity_id"] not in ("sensor.sun_next_dawn", "sensor.sun_next_dusk", "sensor.sun_next_midnight", "sensor.sun_next_noon", "sensor.sun_next_rising", "sensor.sun_next_setting")
+        ]
+        filtered.sort(key=score)
+        return filtered[:24]
+
+    def _build_summary(self, entities: list[dict[str, Any]]) -> dict[str, Any]:
+        lights_on = sum(1 for e in entities if e["domain"] == "light" and e["state"] == "on")
+        switches_on = sum(1 for e in entities if e["domain"] in ("switch", "input_boolean") and e["state"] == "on")
+        valves_closed = sum(1 for e in entities if e["domain"] == "valve" and e["state"] == "closed")
+        alerts = sum(
+            1 for e in entities
+            if e["domain"] == "binary_sensor"
+            and e["state"] == "on"
+            and e["device_class"] in ("smoke", "moisture", "gas", "carbon_monoxide", "problem", "safety")
+        )
+        temp_vals: list[float] = []
+        power_vals: list[float] = []
+        for e in entities:
+            if e["domain"] == "sensor" and e["available"]:
+                try:
+                    num = float(e["state"])
+                except ValueError:
+                    continue
+                if e["device_class"] == "temperature" or e["unit"] in ("°C", "C"):
+                    temp_vals.append(num)
+                elif e["device_class"] == "power" or e["unit"] == "W":
+                    power_vals.append(num)
+        return {
+            "total": len(entities),
+            "lights_on": lights_on,
+            "switches_on": switches_on,
+            "valves_closed": valves_closed,
+            "alerts": alerts,
+            "avg_temp": round(sum(temp_vals) / len(temp_vals), 1) if temp_vals else None,
+            "total_power_w": round(sum(power_vals), 0) if power_vals else None,
+        }
+
+    # ---------------- PUBLIC API ----------------
+    def get_dashboard(self, options: dict[str, Any] | None = None, *, force: bool = False) -> dict[str, Any]:
+        sec = self._load_secrets()
+        opts = options or {}
+        selected_ids = [str(x).strip() for x in (opts.get("entities") or []) if str(x).strip()]
+        labels = opts.get("labels") if isinstance(opts.get("labels"), dict) else {}
+
+        base = {
+            "url": sec["url"],
+            "has_token": bool(sec["token"]),
+            "configured": bool(sec["token"]),
+            "reachable": False,
+            "stale": False,
+            "ha_version": self._cache_version,
+            "error": None,
+            "updated_at": None,
+            "auto_selected": not bool(selected_ids),
+            "entities": [],
+            "summary": self._build_summary([]),
+        }
+
+        if not sec["token"]:
+            return base
+
+        raw_states, ver, err = self._fetch_raw_states(force=force)
+        base["ha_version"] = ver
+        base["error"] = err
+        if raw_states is None:
+            return base
+
+        base["reachable"] = err is None
+        base["stale"] = err is not None
+        base["updated_at"] = self._cache_ts or time.time()
+
+        by_id: dict[str, dict[str, Any]] = {}
+        formatted_all: list[dict[str, Any]] = []
+        for raw in raw_states:
+            item = self._format_entity(raw, labels)
+            if item is not None:
+                by_id[item["entity_id"]] = item
+                formatted_all.append(item)
+
+        if selected_ids:
+            chosen = [by_id[eid] for eid in selected_ids if eid in by_id]
+        else:
+            chosen = self._auto_select(formatted_all)
+
+        base["entities"] = chosen
+        base["summary"] = self._build_summary(chosen)
+        return base
+
+    def discover_entities(self) -> dict[str, Any]:
+        sec = self._load_secrets()
+        if not sec["token"]:
+            return {"reachable": False, "error": "Не задан токен Home Assistant", "entities": []}
+        raw_states, ver, err = self._fetch_raw_states(force=True)
+        if raw_states is None:
+            return {"reachable": False, "error": err, "entities": []}
+        out: list[dict[str, Any]] = []
+        for raw in raw_states:
+            item = self._format_entity(raw)
+            if item is not None:
+                out.append(item)
+        out.sort(key=lambda e: (DOMAIN_ORDER.get(e["domain"], 99), e["name"].lower()))
+        return {
+            "reachable": err is None,
+            "ha_version": ver,
+            "error": err,
+            "entities": out,
+        }
+
+    def call_service(
+        self,
+        *,
+        entity_id: str,
+        service: str,
+        data: dict[str, Any] | None = None,
+        allowed_entities: list[str] | None = None,
+    ) -> dict[str, Any]:
+        sec = self._load_secrets()
+        if not sec["token"]:
+            raise ValueError("Не задан токен Home Assistant")
+
+        eid = str(entity_id or "").strip()
+        if not ENTITY_ID_RE.match(eid):
+            raise ValueError("Некорректный entity_id")
+        domain = eid.split(".", 1)[0]
+        allowed_svcs = ALLOWED_SERVICES.get(domain)
+        if not allowed_svcs:
+            raise ValueError(f"Управление доменом '{domain}' не поддерживается")
+        svc = str(service or "").strip()
+        if svc not in allowed_svcs:
+            raise ValueError(f"Команда '{svc}' не разрешена для '{domain}'")
+        if allowed_entities:
+            allowed_set = {str(x).strip() for x in allowed_entities if str(x).strip()}
+            if allowed_set and eid not in allowed_set:
+                raise ValueError("Объект не входит в список разрешённых")
+
+        payload: dict[str, Any] = {"entity_id": eid}
+        if isinstance(data, dict):
+            if domain == "climate" and svc == "set_temperature" and data.get("temperature") is not None:
+                temp = float(data["temperature"])
+                if not (5.0 <= temp <= 40.0):
+                    raise ValueError("Температура вне допустимого диапазона (5–40°C)")
+                payload["temperature"] = round(temp, 1)
+            elif domain == "climate" and svc == "set_hvac_mode" and data.get("hvac_mode"):
+                payload["hvac_mode"] = str(data["hvac_mode"]).strip()
+            elif domain == "climate" and svc == "set_preset_mode" and data.get("preset_mode"):
+                payload["preset_mode"] = str(data["preset_mode"]).strip()
+            elif domain == "light" and svc == "turn_on" and data.get("brightness_pct") is not None:
+                pct = max(1, min(100, int(data["brightness_pct"])))
+                payload["brightness_pct"] = pct
+
+        self._request_json(
+            "POST",
+            f"/api/services/{domain}/{svc}",
+            url=sec["url"],
+            token=sec["token"],
+            payload=payload,
+            timeout=6.0,
+        )
+        self.invalidate_cache()
+        return {"ok": True, "entity_id": eid, "domain": domain, "service": svc}

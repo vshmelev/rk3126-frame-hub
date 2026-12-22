@@ -13,6 +13,10 @@ Serves:
   - /api/tasks/clear-done POST
   - /api/radar           GET (live dump1090/readsb or animated demo fallback)
   - /api/markets         GET (FX, ETFs, indices, crypto via Yahoo Finance)
+  - /api/home            GET (Home Assistant smart-home entities & Appartme)
+  - /api/home/discover   GET (list all HA entities for Settings picker)
+  - /api/home/settings   GET, PUT (HA URL + write-only Long-Lived Access Token)
+  - /api/home/call       POST (toggle light/switch, control valve/climate/cover)
   - /api/widgets/<id>    GET (unified widget data endpoint)
   - /api/health          GET
 
@@ -34,6 +38,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
+from widgets.homeassistant import ENTITY_ID_RE, HomeAssistantService
 from widgets.location import LocationService
 from widgets.markets import MarketsService
 from widgets.radar import RadarService
@@ -46,6 +51,7 @@ DEFAULT_CONFIG_FILE = BASE_DIR / "config.example.json"
 TASKS_FILE = DATA_DIR / "tasks.json"
 LOCATION_CACHE_FILE = DATA_DIR / "location_cache.json"
 MARKETS_CACHE_FILE = DATA_DIR / "markets_cache.json"
+HA_SECRETS_FILE = DATA_DIR / "ha_secrets.json"
 
 HOST = os.environ.get("FRAME_HUB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("FRAME_HUB_PORT", "8081"))
@@ -53,8 +59,8 @@ ENV_RADAR_KM = os.environ.get("FRAME_HUB_RADAR_KM")
 
 CONFIG_LOCK = threading.Lock()
 HM_RE = re.compile(r"^\d{2}:\d{2}$")
-ALLOWED_PAGE_IDS = ("home", "radar", "weather", "tasks", "markets", "settings")
-ALLOWED_PAGE_ICONS = ("home", "radar", "weather", "tasks", "markets", "settings")
+ALLOWED_PAGE_IDS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "settings")
+ALLOWED_PAGE_ICONS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "settings")
 ALLOWED_SCR_IDS = ("day_gainers", "day_losers", "most_actives")
 UA = "Mozilla/5.0 (compatible; rk3126-frame-hub/1.0)"
 
@@ -79,6 +85,7 @@ def load_hub_config() -> dict[str, Any]:
             {"id": "weather", "title": "Погода", "icon": "weather", "enabled": True},
             {"id": "tasks", "title": "Задачи", "icon": "tasks", "enabled": True},
             {"id": "markets", "title": "Финансы", "icon": "markets", "enabled": True},
+            {"id": "smarthome", "title": "Дом", "icon": "smarthome", "enabled": True},
             {"id": "settings", "title": "Настройки", "icon": "settings", "enabled": True},
         ],
         "widgets": [
@@ -320,6 +327,33 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
                 },
             })
 
+        elif wtype == "homeassistant":
+            entities_out: list[str] = []
+            seen_eids: set[str] = set()
+            for eid_raw in (opts.get("entities") or [])[:48]:
+                eid = str(eid_raw or "").strip()
+                if ENTITY_ID_RE.match(eid) and eid not in seen_eids:
+                    seen_eids.add(eid)
+                    entities_out.append(eid)
+            labels_out: dict[str, str] = {}
+            raw_labels = opts.get("labels")
+            if isinstance(raw_labels, dict):
+                for k, v in list(raw_labels.items())[:48]:
+                    ek = str(k or "").strip()
+                    lv = str(v or "").strip()[:36]
+                    if ENTITY_ID_RE.match(ek) and lv:
+                        labels_out[ek] = lv
+            widgets.append({
+                "id": wid,
+                "type": "homeassistant",
+                "enabled": enabled,
+                "options": {
+                    "refresh_sec": _clamp_int(opts.get("refresh_sec", 15), 5, 120, 15),
+                    "entities": entities_out,
+                    "labels": labels_out,
+                },
+            })
+
     return {
         "layout": {"default_page": default_page, "idle_return_min": idle_return_min},
         "theme": {"night_start": night_start, "night_end": night_end},
@@ -414,6 +448,7 @@ LOCATION_SERVICE = LocationService(LOCATION_CACHE_FILE)
 TASKS_STORE = LocalTasksStore(TASKS_FILE, LOCATION_SERVICE)
 RADAR_SERVICE = RadarService(LOCATION_SERVICE)
 MARKETS_SERVICE = MarketsService(MARKETS_CACHE_FILE)
+HA_SERVICE = HomeAssistantService(HA_SECRETS_FILE)
 
 STATIC_FILES: dict[str, tuple[str, str]] = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -429,7 +464,7 @@ class HubHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args: Any) -> None:
-        if args and any(p in str(args[0]) for p in ("/api/radar", "/api/tasks", "/api/markets", "/api/widgets")):
+        if args and any(p in str(args[0]) for p in ("/api/radar", "/api/tasks", "/api/markets", "/api/home", "/api/widgets")):
             return
         super().log_message(format, *args)
 
@@ -527,6 +562,21 @@ class HubHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, self._build_markets_response(w))
             return
 
+        if path == "/api/home":
+            cfg = load_hub_config()
+            w = find_widget(cfg, widget_type="homeassistant")
+            force = (qs.get("refresh") or [""])[0] in ("1", "true")
+            self._send_json(HTTPStatus.OK, HA_SERVICE.get_dashboard((w or {}).get("options"), force=force))
+            return
+
+        if path == "/api/home/discover":
+            self._send_json(HTTPStatus.OK, HA_SERVICE.discover_entities())
+            return
+
+        if path == "/api/home/settings":
+            self._send_json(HTTPStatus.OK, HA_SERVICE.get_public_settings())
+            return
+
         if path.startswith("/api/widgets/"):
             widget_id = path.split("/api/widgets/", 1)[1].strip("/")
             cfg = load_hub_config()
@@ -543,6 +593,9 @@ class HubHandler(BaseHTTPRequestHandler):
                 return
             if wtype == "markets":
                 self._send_json(HTTPStatus.OK, self._build_markets_response(w))
+                return
+            if wtype == "homeassistant":
+                self._send_json(HTTPStatus.OK, HA_SERVICE.get_dashboard(w.get("options")))
                 return
             self._send_json(HTTPStatus.OK, {"widget": w})
             return
@@ -584,9 +637,25 @@ class HubHandler(BaseHTTPRequestHandler):
                 normalized = validate_and_normalize_config(body, current)
                 save_hub_config(normalized)
                 MARKETS_SERVICE.invalidate_cache()
+                HA_SERVICE.invalidate_cache()
                 self._send_json(HTTPStatus.OK, self._config_response(normalized))
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if path == "/api/home/settings":
+            try:
+                body = self._read_json_body()
+                result = HA_SERVICE.save_settings(
+                    url=body.get("url") if "url" in body else None,
+                    token=body.get("token") if "token" in body else None,
+                    clear_token=bool(body.get("clear_token", False)),
+                )
+                self._send_json(HTTPStatus.OK, result)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid request: {exc}"})
             return
 
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
@@ -612,6 +681,27 @@ class HubHandler(BaseHTTPRequestHandler):
         if path == "/api/tasks/clear-done":
             removed = TASKS_STORE.clear_done()
             self._send_json(HTTPStatus.OK, {"removed": removed})
+            return
+
+        if path == "/api/home/call":
+            try:
+                body = self._read_json_body()
+                cfg = load_hub_config()
+                w = find_widget(cfg, widget_type="homeassistant")
+                opts = (w or {}).get("options") or {}
+                allowed = opts.get("entities") or None
+                HA_SERVICE.call_service(
+                    entity_id=str(body.get("entity_id", "")),
+                    service=str(body.get("service", "")),
+                    data=body.get("data") if isinstance(body.get("data"), dict) else None,
+                    allowed_entities=allowed,
+                )
+                dashboard = HA_SERVICE.get_dashboard(opts, force=True)
+                self._send_json(HTTPStatus.OK, dashboard)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": f"Ошибка команды HA: {exc}"})
             return
 
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})

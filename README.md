@@ -13,7 +13,8 @@ Configured via `pages[]` and `layout` in `data/config.json` (`idle_return_min`: 
 - **`weather`** — detailed current metrics (feels-like, humidity, wind, pressure, UV max, sunrise/sunset), **7-day selectable forecast**, an **hourly breakdown** with SVG temperature curve (tap any day to inspect its hours), and an optional **world weather** row for up to **3 cities** (`options.world_weather`, hidden if omitted).
 - **`tasks`** — full-screen task manager with filters (`Active`, `Urgent / overdue`, `Today`, `Done`), overdue/≤15 min alert banner, and one-tap `Done` / `+1 h` snooze buttons.
 - **`markets`** — **all 4 market groups simultaneously** in a `2×2` grid (`Core`, `Macro`, `Gainers`, `Losers`) with 5-day sparklines and strong-move highlights (`highlight_pct`).
-- **`settings`** — built-in admin tab (also accessible via `/#settings` from a phone) to toggle/reorder pages, configure idle auto-return & night schedule, adjust radar range and tasks limit, and edit world clocks, world weather cities, and market groups/tickers using live autocomplete (`/api/search/city`, `/api/search/symbol`). Saves atomically to `data/config.json`.
+- **`smarthome`** — **Home Assistant & Appartme** smart-home control panel: summary stats, one-tap toggles for lights/switches/fans, thermostat temp & mode controls, cover open/stop/close, **water valve safety confirmation modal**, sensor & binary-sensor grid (with red smoke/leak alerts), and a built-in setup card before linking HA.
+- **`settings`** — built-in admin tab (also accessible via `/#settings` from a phone) to toggle/reorder pages, configure idle auto-return & night schedule, adjust radar range and tasks limit, link Home Assistant (URL + write-only token + entity picker), and edit world clocks, world weather cities, and market groups/tickers using live autocomplete (`/api/search/city`, `/api/search/symbol`). Saves atomically to `data/config.json` (HA credentials stay isolated in `data/ha_secrets.json`).
 
 The `Auto / Day / Night` toggle sits at the bottom of the left rail. Live mini-badges on the rail show overdue task count (red) and `LIVE ADS-B` status (green dot).
 
@@ -26,6 +27,7 @@ Configured via `data/config.json` (copied from `config.example.json` if absent):
 - **`weather`** — Open-Meteo current conditions, sunrise/sunset, precipitation probability, daily min/max range bar, humidity, wind, and 5-day forecast with `localStorage` caching and offline status.
 - **`tasks`** — touch-friendly daily tasks on the frame (`/`) plus a mobile PWA task manager (`/tasks`) with priority (`!`), optional deadlines (`due_at`: date or date+time), quick presets, delete, and clear completed. Tasks that are overdue or due within **15 minutes** are highlighted, sorted to the top, and trigger an actionable banner on the frame (`Done` / `+1 h` snooze, muted in night mode). Persisted in `data/tasks.json`; previous days' completed tasks are automatically pruned. Isolated behind `/api/tasks` so external providers (Google Tasks, Todoist) can be plugged in later.
 - **`markets`** — compact bottom strip with **multi-page rotation** (smooth fade, tap to switch) for FX, ETFs, indices, crypto, and movers via Yahoo Finance (no API key required): supports `symbols`, `screener` (`day_gainers`, `day_losers`, `most_actives`), and `trending` (`region`) pages, 5-day SVG sparklines, big-move highlights (`highlight_pct`), and server-side disk caching.
+- **`homeassistant`** — pure-stdlib Home Assistant REST API bridge (`widgets/homeassistant.py`) for controlling **Appartme** (via official `Appartme/Appartme-System-HACI`) or any other Home Assistant entities. Enforces an explicit domain/service whitelist, requires confirmation on the frame for water valves, auto-selects up to 24 entities until customized, and stores the Long-Lived Access Token separately in `data/ha_secrets.json` (chmod `600`, gitignored, never returned by `/api/config`).
 
 Additional features:
 - **Automatic location & timezone** via the Pi's Wi-Fi public IP (`ipwho.is` → `ip-api.com` fallback, cached 12 h in `data/location_cache.json`; public IP is never exposed via `/api/config`).
@@ -44,8 +46,9 @@ widgets/
   location.py          # IP geolocation + env overrides
   radar.py             # ADS-B reader + demo fallback
   tasks.py             # Local JSON task store
-  markets.py           # Yahoo Finance quotes + sparkline cache
-data/                  # Gitignored runtime config, tasks & caches
+  markets.py             # Yahoo Finance quotes + sparkline cache
+  homeassistant.py       # Home Assistant / Appartme REST API bridge
+data/                    # Gitignored runtime config, tasks, secrets & caches
 ```
 
 ## Configuration (`data/config.json`)
@@ -142,15 +145,30 @@ systemctl --user enable --now frame-hub.service
 - `FRAME_HUB_TZ` — override IANA timezone (e.g. `Europe/Warsaw`)
 - `FRAME_HUB_LANG` — language for city name from IP geolocation (default `ru`)
 - `FRAME_HUB_RADAR_KM` — override radar range in km
+- `FRAME_HUB_HA_URL` — override Home Assistant URL (default `http://127.0.0.1:8123`)
+- `FRAME_HUB_HA_TOKEN` — override Home Assistant Long-Lived Access Token (otherwise stored in `data/ha_secrets.json`)
 
 ## API Endpoints
 
 - `GET /api/config`, `PUT /api/config` — read or validate & save `data/config.json` (location, layout, theme, pages, widgets)
 - `GET /api/search/city?q=...` — Open-Meteo Geocoding proxy for city/timezone autocomplete
 - `GET /api/search/symbol?q=...` — Yahoo Finance Search proxy for ticker autocomplete
-- `GET /api/widgets/<id>` — unified data endpoint for `radar`, `tasks`, and `markets`
+- `GET /api/home`, `GET /api/home/discover` — smart-home entity states and discovery list from Home Assistant
+- `GET /api/home/settings`, `PUT /api/home/settings` — Home Assistant URL & write-only token management
+- `POST /api/home/call` — whitelisted Home Assistant service call (`light`, `switch`, `valve`, `climate`, `cover`, `fan`, `input_boolean`)
+- `GET /api/widgets/<id>` — unified data endpoint for `radar`, `tasks`, `markets`, and `homeassistant`
 - `GET /api/radar`, `GET /api/markets`, `GET /api/health`
 - `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/<id>`, `DELETE /api/tasks/<id>`, `POST /api/tasks/clear-done`
+
+## Smart Home (Appartme via Home Assistant)
+
+Because Appartme uses a cloud PaaS OAuth2 API pinned to `my.home-assistant.io`, the recommended path is running **Home Assistant** on the same Raspberry Pi (`http://<pi-ip>:8123`) with the official **[Appartme-System-HACI](https://github.com/Appartme/Appartme-System-HACI)** custom integration:
+
+1. Install Home Assistant Core in a user-space venv (`~/homeassistant/venv`, `python3.13` → `homeassistant==2026.2.3`) or Docker (`ghcr.io/home-assistant/home-assistant:stable`), keeping port **`8080`** free for `dump1090` / `fr24feed`.
+2. Place `custom_components/appartme/` from `Appartme/Appartme-System-HACI` into `<ha_config>/custom_components/appartme/` and start Home Assistant.
+3. Open `http://<pi-ip>:8123`, complete HA onboarding, then go to **Settings → Devices & Services → Add Integration → Appartme System** and authenticate via the official OAuth flow.
+4. Create a **Long-Lived Access Token** under **Profile → Security → Long-Lived Access Tokens**.
+5. Paste the token in the dashboard's **Settings → Smart Home** tab (`http://<pi-ip>:8081/#settings`), click **Save & Test**, then optionally load and select specific entities to display.
 
 ## Compatible Frames & Hardware
 
