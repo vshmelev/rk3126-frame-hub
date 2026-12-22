@@ -12,6 +12,7 @@ Serves:
   - /api/tasks/<id>      PATCH, DELETE
   - /api/tasks/clear-done POST
   - /api/radar           GET (live dump1090/readsb or animated demo fallback)
+  - /api/radar/aircraft  GET (on-demand aircraft photo/owner/route via adsbdb)
   - /api/markets         GET (FX, ETFs, indices, crypto via Yahoo Finance)
   - /api/home            GET (Home Assistant smart-home entities & Appartme)
   - /api/home/discover   GET (list all HA entities for Settings picker)
@@ -569,6 +570,13 @@ class HubHandler(BaseHTTPRequestHandler):
         if path == "/api/radar":
             cfg = load_hub_config()
             self._send_json(HTTPStatus.OK, RADAR_SERVICE.get_snapshot(get_radar_range_km(cfg)))
+            return
+
+        if path == "/api/radar/aircraft":
+            hex_code = (qs.get("hex") or [""])[0].strip()
+            reg = (qs.get("reg") or [""])[0].strip()
+            callsign = (qs.get("callsign") or [""])[0].strip()
+            self._send_json(HTTPStatus.OK, RADAR_SERVICE.get_aircraft_details(hex_code=hex_code, reg=reg, callsign=callsign))
             return
 
         if path == "/api/markets":

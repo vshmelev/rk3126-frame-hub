@@ -31,6 +31,7 @@ AIRPORT_COORDS_FILES = (
     Path("/usr/local/share/tar1090/git-db/airport-coords.json"),
 )
 ADSBDB_CALLSIGN_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
+ADSBDB_AIRCRAFT_URL = "https://api.adsbdb.com/v0/aircraft/{ident}"
 EMERGENCY_SQUAWKS = {
     "7700": "ЧС",
     "7600": "Связь",
@@ -177,6 +178,7 @@ class RadarService:
         self._route_lock = threading.Lock()
         self._route_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._route_inflight: set[str] = set()
+        self._ac_detail_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._airport_key: tuple[float, float, int] | None = None
         self._airport_data: dict[str, Any] | None = None
         self._airports_raw: dict[str, Any] | None = None
@@ -378,6 +380,67 @@ class RadarService:
         t = threading.Thread(target=self._fetch_route_worker, args=(cs,), daemon=True)
         t.start()
         return {}
+
+    def get_aircraft_details(self, hex_code: str = "", reg: str = "", callsign: str = "") -> dict[str, Any]:
+        """On-demand cached aircraft photo/owner/route lookup via free api.adsbdb.com."""
+        ident = (reg or hex_code).strip().upper().lstrip("~")
+        hx = (hex_code or "").strip().lower()
+        cs = (callsign or "").strip().upper()
+        now = time.time()
+
+        ac_info: dict[str, Any] = {}
+        if ident:
+            with self._route_lock:
+                cached = self._ac_detail_cache.get(ident)
+                if cached is not None and (now - cached[0]) < (43200.0 if cached[1] else 1800.0):
+                    ac_info = dict(cached[1])
+            if not ac_info:
+                try:
+                    url = ADSBDB_AIRCRAFT_URL.format(ident=urllib.request.quote(ident, safe=""))
+                    req = urllib.request.Request(url, headers={"User-Agent": "rk3126-frame-hub"})
+                    with urllib.request.urlopen(req, timeout=4.5) as resp:
+                        if resp.status == 200:
+                            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                            raw_ac = (payload.get("response") or {}).get("aircraft") or {}
+                            if isinstance(raw_ac, dict) and raw_ac:
+                                ac_info = {
+                                    "type": str(raw_ac.get("type") or "").strip(),
+                                    "icao_type": str(raw_ac.get("icao_type") or "").strip(),
+                                    "manufacturer": str(raw_ac.get("manufacturer") or "").strip(),
+                                    "registration": str(raw_ac.get("registration") or "").strip(),
+                                    "owner": str(raw_ac.get("registered_owner") or "").strip(),
+                                    "country": str(raw_ac.get("registered_owner_country_name") or "").strip(),
+                                    "country_iso": str(raw_ac.get("registered_owner_country_iso_name") or "").strip(),
+                                    "photo_url": str(raw_ac.get("url_photo_thumbnail") or "").strip(),
+                                }
+                except Exception:
+                    ac_info = {}
+                with self._route_lock:
+                    if len(self._ac_detail_cache) > 256:
+                        self._ac_detail_cache.clear()
+                    self._ac_detail_cache[ident] = (now, ac_info)
+
+        route_info: dict[str, Any] = {}
+        if cs and len(cs) >= 4:
+            with self._route_lock:
+                rc = self._route_cache.get(cs)
+                if rc is not None and rc[1]:
+                    route_info = dict(rc[1])
+            if not route_info:
+                # Synchronous single on-demand lookup when user explicitly tapped the plane
+                self._fetch_route_worker(cs)
+                with self._route_lock:
+                    rc = self._route_cache.get(cs)
+                    if rc is not None and rc[1]:
+                        route_info = dict(rc[1])
+
+        return {
+            "hex": hx,
+            "reg": reg or ac_info.get("registration", ""),
+            "callsign": cs,
+            "aircraft": ac_info,
+            "route": route_info,
+        }
 
     def _reset_if_new_day(self) -> None:
         today = today_iso(self.location.get_timezone())

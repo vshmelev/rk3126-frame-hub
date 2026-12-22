@@ -1421,6 +1421,54 @@
     .confirm-text { font-size: 0.92rem; color: var(--text-secondary); line-height: 1.4; }
     .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
+    .ac-table tbody tr { cursor: pointer; }
+    .ac-modal-box {
+      width: 100%;
+      max-width: 540px;
+      padding: 18px 20px;
+      border-radius: 20px;
+      background: #121a2a;
+      border: 1px solid var(--surface-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .ac-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .ac-modal-title-wrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .ac-modal-title { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .ac-modal-sub { font-size: 0.84rem; color: var(--text-secondary); }
+    .ac-modal-close {
+      font: inherit; font-size: 1.25rem; line-height: 1; width: 32px; height: 32px;
+      border-radius: 10px; border: 1px solid var(--divider); background: var(--surface-soft);
+      color: var(--text-secondary); cursor: pointer; flex-shrink: 0;
+    }
+    .ac-modal-hero { display: flex; gap: 14px; align-items: center; }
+    .ac-photo-box {
+      width: 184px; height: 122px; border-radius: 12px; overflow: hidden; flex-shrink: 0;
+      background: #0b111d; border: 1px solid var(--divider);
+      display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.75rem;
+    }
+    .ac-photo-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ac-hero-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+    .ac-hero-line { font-size: 0.86rem; color: var(--text-primary); line-height: 1.3; }
+    .ac-hero-muted { font-size: 0.78rem; color: var(--text-muted); }
+    .ac-route-pill {
+      display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: 6px 10px; border-radius: 10px; background: var(--surface-soft);
+      border: 1px solid var(--divider); font-size: 0.84rem; font-weight: 600;
+    }
+    .ac-modal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .ac-kv { padding: 8px 10px; border-radius: 11px; background: var(--surface-soft); display: flex; flex-direction: column; gap: 2px; }
+    .ac-kv-lbl { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .ac-kv-val { font-size: 0.9rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ac-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.76rem; color: var(--text-muted); }
+    @media (max-width: 560px) {
+      .ac-modal-hero { flex-direction: column; align-items: stretch; }
+      .ac-photo-box { width: 100%; height: 150px; }
+      .ac-modal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
     .s-ha-entities {
       max-height: 310px;
       overflow-y: auto;
@@ -2110,6 +2158,26 @@
       <div class="confirm-actions">
         <button class="s-btn" type="button" id="confirm-cancel">Отмена</button>
         <button class="s-btn primary" type="button" id="confirm-ok">Подтвердить</button>
+      </div>
+    </div>
+  </div>
+  <div class="confirm-overlay" id="ac-overlay" role="dialog" aria-modal="true" aria-label="Карточка борта">
+    <div class="ac-modal-box">
+      <div class="ac-modal-head">
+        <div class="ac-modal-title-wrap">
+          <div class="ac-modal-title" id="acm-title">—</div>
+          <div class="ac-modal-sub" id="acm-sub"></div>
+        </div>
+        <button class="ac-modal-close" type="button" id="acm-close" aria-label="Закрыть">×</button>
+      </div>
+      <div class="ac-modal-hero">
+        <div class="ac-photo-box" id="acm-photo">Загрузка…</div>
+        <div class="ac-hero-info" id="acm-info"></div>
+      </div>
+      <div class="ac-modal-grid" id="acm-grid"></div>
+      <div class="ac-modal-foot">
+        <span id="acm-meta"></span>
+        <a class="tar-link" id="acm-tar" target="_blank" rel="noopener" style="display:none;">tar1090 ↗</a>
       </div>
     </div>
   </div>
@@ -2880,6 +2948,8 @@
       label.setAttribute("paint-order", "stroke"); label.setAttribute("stroke", "rgba(6,12,24,0.85)");
       label.setAttribute("stroke-width", "3"); label.setAttribute("stroke-linejoin", "round");
       g.appendChild(label);
+      g.style.cursor = "pointer";
+      g.addEventListener("click", () => { if (g.dataset.hex) openAircraftModal(g.dataset.hex); });
       return { g, pulse, iconG, leader, plane, label, track: null };
     }
 
@@ -3010,6 +3080,7 @@
         let e = planeNodes.get(key);
         if (!e) {
           e = createPlaneNode(); e.track = trk;
+          e.g.dataset.hex = ac.hex || "";
           e.g.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
           e.iconG.style.transform = `rotate(${trk.toFixed(1)}deg)`;
           layer.appendChild(e.g); planeNodes.set(key, e);
@@ -3071,7 +3142,7 @@
           ac.oat_c != null ? `OAT: ${ac.oat_c}°C` : "",
         ].filter(Boolean);
         return `
-          <tr class="${isEmerg ? "emergency" : (idx === 0 ? "nearest" : "")}" title="${esc(tipParts.join(" · "))}">
+          <tr class="${isEmerg ? "emergency" : (idx === 0 ? "nearest" : "")}" data-ac-hex="${esc(ac.hex || "")}" title="${esc(tipParts.join(" · "))}">
             <td>
               <div class="ac-cs-wrap">
                 <span><span class="rl-dot" style="background:${(ac.military || isEmerg) && !isNight ? '#ff7e75' : altCol};margin-right:6px;vertical-align:middle;"></span>${esc(mainId)}${ac.airline ? `<span class="ac-air">${esc(ac.airline)}</span>` : ""}${ac.military ? `<span class="ac-mil">MIL</span>` : ""}${isEmerg ? `<span class="ac-mil">SQ ${esc(ac.squawk)} · ${esc(ac.emergency_label)}</span>` : ""}</span>
@@ -3086,7 +3157,166 @@
           </tr>
         `;
       }).join("") : `<tr><td colspan="6" style="color:var(--text-muted); text-align:center; padding:18px;">Нет бортов в радиусе</td></tr>`;
+      refreshAircraftModalLive();
     }
+
+    const RU_DIRS = ["С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"];
+    const acDetailCache = new Map();
+    let selectedAcHex = null;
+
+    function dirFromBrg(deg) {
+      if (deg == null || isNaN(deg)) return "";
+      return RU_DIRS[Math.floor((((deg % 360) + 360) % 360 + 22.5) / 45) % 8];
+    }
+
+    function renderAircraftModal(ac, detail) {
+      const isNight = document.body.getAttribute("data-theme") === "night";
+      const hasCs = ac.has_callsign !== false;
+      const mainId = hasCs ? (ac.callsign || ac.hex) : (ac.reg || ac.callsign || ac.hex);
+      const acMeta = (detail && detail.aircraft) || {};
+      const rt = (detail && detail.route) || {};
+      const airline = ac.airline || rt.airline_api || acMeta.owner || "";
+      const isEmerg = Boolean(ac.emergency_label);
+
+      let titleHtml = esc(mainId || "—");
+      if (ac.military) titleHtml += `<span class="ac-mil">MIL</span>`;
+      if (isEmerg) titleHtml += `<span class="ac-mil">SQ ${esc(ac.squawk)} · ${esc(ac.emergency_label)}</span>`;
+      $("acm-title").innerHTML = titleHtml;
+      const subParts = [airline, (hasCs && ac.reg) ? ac.reg : (acMeta.registration || "")].filter(Boolean);
+      $("acm-sub").textContent = subParts.join(" · ") || (ac.hex ? `ICAO ${String(ac.hex).toUpperCase()}` : "");
+
+      const photoBox = $("acm-photo");
+      const photoUrl = acMeta.photo_url || "";
+      if (photoUrl) {
+        if (photoBox.dataset.url !== photoUrl) {
+          photoBox.dataset.url = photoUrl;
+          photoBox.innerHTML = `<img src="${esc(photoUrl)}" alt="${esc(mainId)}" referrerpolicy="no-referrer" />`;
+          const img = photoBox.querySelector("img");
+          if (img) img.onerror = () => { photoBox.dataset.url = ""; photoBox.innerHTML = "<span>Нет фото</span>"; };
+        }
+      } else if (!detail) {
+        photoBox.dataset.url = "";
+        photoBox.innerHTML = "<span>Загрузка фото…</span>";
+      } else {
+        photoBox.dataset.url = "";
+        photoBox.innerHTML = "<span>Нет фото</span>";
+      }
+
+      const model = acMeta.manufacturer && acMeta.type
+        ? `${acMeta.manufacturer} ${acMeta.type}`
+        : (ac.type_desc || ac.type_code || "Модель неизвестна");
+      const ownerLine = acMeta.owner
+        ? `${acMeta.owner}${acMeta.country ? ` (${acMeta.country})` : ""}`
+        : (acMeta.country || "");
+      const oCode = rt.origin || ac.origin || "";
+      const dCode = rt.destination || ac.destination || "";
+      const oCity = rt.origin_city || ac.origin_city || "";
+      const dCity = rt.destination_city || ac.destination_city || "";
+      const routeHtml = (oCode && dCode)
+        ? `<div class="ac-route-pill">${esc(oCode)}${oCity ? ` <span class="ac-hero-muted">${esc(oCity)}</span>` : ""} → ${esc(dCode)}${dCity ? ` <span class="ac-hero-muted">${esc(dCity)}</span>` : ""}</div>`
+        : (detail ? `<div class="ac-hero-muted">Маршрут не найден</div>` : `<div class="ac-hero-muted">Поиск маршрута…</div>`);
+      $("acm-info").innerHTML = `
+        <div class="ac-hero-line"><strong>${esc(model)}</strong>${ac.type_code ? ` <span class="ac-hero-muted">${esc(ac.type_code)}</span>` : ""}</div>
+        ${ownerLine ? `<div class="ac-hero-muted">${esc(ownerLine)}</div>` : ""}
+        ${routeHtml}
+      `;
+
+      const altCol = altColor(ac.alt_m, isNight);
+      const navStr = (ac.nav_alt_m != null && ac.alt_m != null && Math.abs(ac.nav_alt_m - ac.alt_m) >= 300)
+        ? ` ${ac.nav_alt_m > ac.alt_m ? "↗" : "↘"} ${ac.nav_alt_m.toLocaleString("ru-RU")}`
+        : "";
+      const spdStr = ac.speed_kmh != null ? `${ac.speed_kmh} км/ч${ac.mach != null ? ` · M ${ac.mach}` : ""}` : "—";
+      const vrStr = ac.vr_fpm ? `${ac.vr_fpm > 0 ? "+" : ""}${ac.vr_fpm} фт/м` : "гориз.";
+      const extraLbl = (ac.wind_kt != null || ac.oat_c != null) ? "Ветер / OAT" : "ICAO / Рег.";
+      const extraVal = (ac.wind_kt != null || ac.oat_c != null)
+        ? [ac.wind_kt != null ? `${ac.wind_deg ?? "—"}° ${ac.wind_kt} уз` : "", ac.oat_c != null ? `${ac.oat_c}°C` : ""].filter(Boolean).join(" · ")
+        : `${String(ac.hex || "").toUpperCase()} · ${ac.reg || acMeta.registration || "—"}`;
+      const cells = [
+        ["Дистанция", `${ac.distance_km.toFixed(1)} км · ${dirFromBrg(ac.bearing_deg)}`, ""],
+        ["Высота", ac.alt_m != null ? `${ac.alt_m.toLocaleString("ru-RU")} м${navStr}` : "—", altCol],
+        ["Скорость", spdStr, ""],
+        ["Курс / верт.", `${Math.round(ac.track || 0)}° · ${vrStr}`, ""],
+        ["Сигнал / SQ", `${ac.rssi != null ? `${ac.rssi.toFixed(1)} дБ` : "—"} · ${ac.squawk || "—"}`, isEmerg ? "#ff7e75" : ""],
+        [extraLbl, extraVal, ""],
+      ];
+      $("acm-grid").innerHTML = cells.map(([lbl, val, col]) => `
+        <div class="ac-kv">
+          <span class="ac-kv-lbl">${esc(lbl)}</span>
+          <span class="ac-kv-val"${col ? ` style="color:${col};"` : ""}>${esc(val)}</span>
+        </div>
+      `).join("");
+
+      const footParts = [`ICAO: ${String(ac.hex || "").toUpperCase()}`];
+      if (ac.reg || acMeta.registration) footParts.push(`Рег.: ${ac.reg || acMeta.registration}`);
+      if (rt.callsign_iata || ac.callsign_iata) footParts.push(`IATA: ${rt.callsign_iata || ac.callsign_iata}`);
+      $("acm-meta").textContent = footParts.join(" · ");
+
+      const tarA = $("acm-tar");
+      if (tarA) {
+        if (state.radarData && state.radarData.mode === "live" && String(state.radarData.source || "").includes("readsb") && ac.hex) {
+          tarA.href = `http://${location.hostname}/tar1090/?icao=${encodeURIComponent(ac.hex)}`;
+          tarA.style.display = "inline-flex";
+        } else {
+          tarA.style.display = "none";
+        }
+      }
+    }
+
+    function refreshAircraftModalLive() {
+      if (!selectedAcHex || !$("ac-overlay").classList.contains("open")) return;
+      const list = (state.radarData && state.radarData.aircraft) || [];
+      const ac = list.find((x) => (x.hex || "").toLowerCase() === selectedAcHex.toLowerCase());
+      if (ac) renderAircraftModal(ac, acDetailCache.get(selectedAcHex.toLowerCase()) || null);
+    }
+
+    async function openAircraftModal(hex) {
+      const key = String(hex || "").toLowerCase();
+      if (!key) return;
+      const list = (state.radarData && state.radarData.aircraft) || [];
+      const ac = list.find((x) => (x.hex || "").toLowerCase() === key);
+      if (!ac) return;
+      selectedAcHex = key;
+      const cached = acDetailCache.get(key) || null;
+      renderAircraftModal(ac, cached);
+      $("ac-overlay").classList.add("open");
+      if (cached) return;
+      try {
+        const qs = new URLSearchParams({
+          hex: key,
+          reg: ac.reg || "",
+          callsign: ac.has_callsign !== false ? (ac.callsign || "") : "",
+        });
+        const res = await fetch(`/api/radar/aircraft?${qs.toString()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error("http");
+        const detail = await res.json();
+        acDetailCache.set(key, detail);
+        if (selectedAcHex === key && $("ac-overlay").classList.contains("open")) {
+          const freshAc = ((state.radarData && state.radarData.aircraft) || []).find((x) => (x.hex || "").toLowerCase() === key) || ac;
+          renderAircraftModal(freshAc, detail);
+        }
+      } catch (_) {
+        if (selectedAcHex === key && $("ac-overlay").classList.contains("open")) {
+          renderAircraftModal(ac, { aircraft: {}, route: {} });
+        }
+      }
+    }
+
+    function closeAircraftModal() {
+      selectedAcHex = null;
+      $("ac-overlay").classList.remove("open");
+    }
+
+    $("rf-tbody").addEventListener("click", (ev) => {
+      const tr = ev.target.closest("tr[data-ac-hex]");
+      if (tr && tr.dataset.acHex) openAircraftModal(tr.dataset.acHex);
+    });
+    $("acm-close").addEventListener("click", closeAircraftModal);
+    $("ac-overlay").addEventListener("click", (ev) => {
+      if (ev.target === $("ac-overlay")) closeAircraftModal();
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && $("ac-overlay").classList.contains("open")) closeAircraftModal();
+    });
 
     async function fetchRadar() {
       try {
