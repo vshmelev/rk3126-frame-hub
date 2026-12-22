@@ -1745,8 +1745,8 @@
       }
       .hourly-chart-wrap { height: 110px; flex: none; }
       .hc-time-row { display: none; }
-      .hourly-grid { grid-template-columns: repeat(4, 1fr); }
-      .world-weather-row { grid-template-columns: 1fr; }
+      .hourly-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px; }
+      .world-weather-row { grid-template-columns: 1fr !important; }
 
       /* Markets 2x2 -> 1 col */
       .markets-grid {
@@ -2496,7 +2496,7 @@
         const nowHourPrefix = getNowLocalParts().iso.slice(0, 13); // YYYY-MM-DDTHH
         let startIdx = data.hourly.time.findIndex((t) => t.slice(0, 13) >= nowHourPrefix);
         if (startIdx < 0) startIdx = 0;
-        $("wp-hourly-title").textContent = "Ближайшие 24 часа · шаг 3 ч";
+        $("wp-hourly-title").textContent = "Ближайшие 24 часа";
         for (let k = 0; k < 8; k++) {
           const i = startIdx + k * 3;
           if (i >= data.hourly.time.length) break;
@@ -2564,7 +2564,6 @@
       $("wp-chart-times").style.gridTemplateColumns = `repeat(${n}, 1fr)`;
       $("wp-chart-times").innerHTML = slots.map((s) => `<span class="${s.isNow ? "now" : ""}">${esc(s.hour)}</span>`).join("");
 
-      $("wp-hourly-grid").style.gridTemplateColumns = `repeat(${n}, 1fr)`;
       $("wp-hourly-grid").innerHTML = slots.map((s) => {
         const dInfo = describeWeather(s.code, s.isDay);
         return `
