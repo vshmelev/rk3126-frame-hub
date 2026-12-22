@@ -223,6 +223,10 @@ The `radar` widget starts in **`DEMO`** mode and switches to **`LIVE ADS-B`** au
    sudo systemctl restart fr24feed
    ```
 
+#### Note for Debian 13 (Trixie) 64-bit (`arm64`)
+- Debian 13's `sqv` rejects Flightradar24's legacy SHA-1 repository key (`[trusted=yes]` on the HTTPS `fr24feed.list` entry works around this).
+- FR24's bundled `dump1090-mutability:armhf` is a 32-bit binary and fails to run on 64-bit `arm64`, while Debian's `readsb` package omits `rtlsdr` support. Install [`wiedehopf/readsb`](https://github.com/wiedehopf/adsb-scripts) (builds native `arm64` `readsb` with `rtlsdr`, writes `/run/readsb/aircraft.json`, and serves Beast TCP on `127.0.0.1:30005`), then point `/etc/fr24feed.ini` to `receiver="beast-tcp"` and `host="127.0.0.1:30005"`.
+
 ### Supported Live Data Sources (auto-detected)
 
 `widgets/radar.py` automatically polls the first fresh source it finds:
