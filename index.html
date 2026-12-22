@@ -839,7 +839,7 @@
     }
     .sh-controls-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 10px;
       flex: 0 0 auto;
     }
@@ -1023,7 +1023,7 @@
       color: var(--text-secondary);
       font-variant-numeric: tabular-nums;
     }
-    .sh-power-chart { width: 100%; height: 92px; display: block; flex: 0 0 auto; }
+    .sh-power-chart { width: 100%; height: 108px; display: block; flex: 0 0 auto; }
     .sh-power-axis {
       display: flex;
       justify-content: space-between;
@@ -3012,32 +3012,11 @@
       const sensors = entities.filter((e) => !e.controllable);
       const sum = data.summary || {};
 
-      const lightEnts = controls.filter((e) => e.domain === "light");
-      const switchEnts = controls.filter((e) => e.domain === "switch" || e.domain === "input_boolean");
-      const valveEnts = controls.filter((e) => e.domain === "valve");
-
-      const stats = [];
-      if (sum.alerts > 0) stats.push(`<div class="card sh-stat alert"><span class="sh-stat-lbl">Тревоги</span><span class="sh-stat-val">${sum.alerts}</span></div>`);
-      if (lightEnts.length === 1) {
-        const isOn = lightEnts[0].state === "on";
-        stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Свет</span><span class="sh-stat-val" style="color:${isOn ? "var(--accent-warm)" : "var(--text-muted)"};">${isOn ? "ВКЛ" : "ВЫКЛ"}</span></div>`);
-      } else if (lightEnts.length > 1) {
-        stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Свет вкл</span><span class="sh-stat-val">${sum.lights_on || 0} / ${lightEnts.length}</span></div>`);
-      }
-      if (switchEnts.length === 1) {
-        const isOn = switchEnts[0].state === "on";
-        stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Розетки</span><span class="sh-stat-val" style="color:${isOn ? "var(--accent-warm)" : "var(--text-muted)"};">${isOn ? "ВКЛ" : "ВЫКЛ"}</span></div>`);
-      } else if (switchEnts.length > 1) {
-        stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Розетки / реле</span><span class="sh-stat-val">${sum.switches_on || 0} / ${switchEnts.length}</span></div>`);
-      }
-      if (valveEnts.length === 1) {
-        const closed = valveEnts[0].state === "closed";
-        stats.push(`<div class="card sh-stat${closed ? " alert" : ""}"><span class="sh-stat-lbl">Вода</span><span class="sh-stat-val" style="color:${closed ? "var(--down)" : "var(--ok)"};">${closed ? "ЗАКРЫТ" : "ОТКРЫТ"}</span></div>`);
-      } else if (sum.valves_closed > 0) {
-        stats.push(`<div class="card sh-stat alert"><span class="sh-stat-lbl">Вода закрыта</span><span class="sh-stat-val">${sum.valves_closed}</span></div>`);
-      }
-      if (sum.avg_temp != null) stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Температура</span><span class="sh-stat-val">${sum.avg_temp.toFixed(1)}°</span></div>`);
-      if (sum.total_power_w != null) stats.push(`<div class="card sh-stat"><span class="sh-stat-lbl">Мощность</span><span class="sh-stat-val">${Math.round(sum.total_power_w)} Вт</span></div>`);
+      // Show top summary strip only for real alerts (smoke/leak or closed water valve)
+      const alertsRow = [];
+      if (sum.alerts > 0) alertsRow.push(`<div class="card sh-stat alert"><span class="sh-stat-lbl">Тревоги</span><span class="sh-stat-val">${sum.alerts}</span></div>`);
+      if (sum.valves_closed > 0) alertsRow.push(`<div class="card sh-stat alert"><span class="sh-stat-lbl">Вода</span><span class="sh-stat-val">ЗАКРЫТА</span></div>`);
+      const summaryHtml = alertsRow.length ? `<div class="sh-summary">${alertsRow.join("")}</div>` : "";
 
       const controlsHtml = controls.length ? `
         <div class="sh-section-title">Управление</div>
@@ -3143,7 +3122,7 @@
       ` : "";
 
       body.innerHTML = entities.length
-        ? `<div class="sh-summary">${stats.join("")}</div>${controlsHtml}${phasePanel.html}${energyPanel}${sensorsHtml}`
+        ? `${summaryHtml}${controlsHtml}${phasePanel.html}${energyPanel}${sensorsHtml}`
         : `<div class="card sh-setup"><div class="sh-setup-title">Устройства не найдены</div><div class="s-sub">Проверьте, что интеграция Appartme добавлена в Home Assistant, или выберите устройства в Настройках.</div></div>`;
 
       // Bind actions
