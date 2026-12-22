@@ -88,6 +88,7 @@ class RadarService:
         self._fr24_cache_ts = 0.0
         self._fr24_status = "offline"
         self._boot_ts = time.time()
+        self._ac_memory: dict[str, dict[str, Any]] = {}
 
     def _reset_if_new_day(self) -> None:
         today = today_iso(self.location.get_timezone())
@@ -170,14 +171,40 @@ class RadarService:
                     if dist_km > self.max_range_km:
                         self.max_range_km = dist_km
 
-                    alt_raw = item.get("alt_baro", item.get("altitude"))
+                    alt_raw = item.get("alt_baro", item.get("alt_geom", item.get("altitude")))
                     alt_ft = int(alt_raw) if isinstance(alt_raw, (int, float)) else None
                     gs_raw = item.get("gs", item.get("speed"))
                     gs_kt = float(gs_raw) if isinstance(gs_raw, (int, float)) else None
                     track_raw = item.get("track")
                     track = float(track_raw) if isinstance(track_raw, (int, float)) else None
-                    vr_raw = item.get("baro_rate", item.get("vert_rate"))
-                    vr_fpm = int(vr_raw) if isinstance(vr_raw, (int, float)) else 0
+                    vr_raw = item.get("baro_rate", item.get("geom_rate", item.get("vert_rate")))
+                    vr_fpm = int(vr_raw) if isinstance(vr_raw, (int, float)) else None
+                    squawk = item.get("squawk")
+                    rssi_raw = item.get("rssi")
+                    rssi = round(float(rssi_raw), 1) if isinstance(rssi_raw, (int, float)) else None
+
+                    # Hold last known telemetry for 90s so sporadic frames don't flicker to "-"
+                    mem = self._ac_memory.get(hex_code) or {}
+                    if now_ts - float(mem.get("ts", 0.0)) > 90.0:
+                        mem = {}
+                    if alt_ft is None:
+                        alt_ft = mem.get("alt_ft")
+                    if gs_kt is None:
+                        gs_kt = mem.get("gs_kt")
+                    if track is None:
+                        track = mem.get("track")
+                    if vr_fpm is None:
+                        vr_fpm = mem.get("vr_fpm", 0)
+                    if squawk is None:
+                        squawk = mem.get("squawk")
+                    self._ac_memory[hex_code] = {
+                        "ts": now_ts,
+                        "alt_ft": alt_ft,
+                        "gs_kt": gs_kt,
+                        "track": track,
+                        "vr_fpm": vr_fpm,
+                        "squawk": squawk,
+                    }
 
                     callsign = str(item.get("flight", "")).strip() or hex_code.upper()
                     aircraft.append({
@@ -191,9 +218,14 @@ class RadarService:
                         "alt_m": round(alt_ft * 0.3048) if alt_ft is not None else None,
                         "speed_kmh": round(gs_kt * 1.852) if gs_kt is not None else None,
                         "track": round(track, 1) if track is not None else 0.0,
-                        "vr_fpm": vr_fpm,
-                        "squawk": item.get("squawk"),
+                        "vr_fpm": int(vr_fpm or 0),
+                        "squawk": squawk,
+                        "rssi": rssi,
                     })
+
+                if len(self._ac_memory) > 256:
+                    cutoff = now_ts - 180.0
+                    self._ac_memory = {k: v for k, v in self._ac_memory.items() if v.get("ts", 0.0) >= cutoff}
 
                 aircraft.sort(key=lambda a: a["distance_km"])
                 visible = [a for a in aircraft if a["distance_km"] <= max_km]

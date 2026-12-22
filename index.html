@@ -628,7 +628,7 @@
       gap: 10px;
     }
     .radar-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-    .radar-box { position: relative; height: 100%; max-height: 600px; max-width: 600px; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
+    .radar-box { position: relative; height: 100%; max-height: 700px; max-width: 700px; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
     .radar-disk-bg {
       position: absolute; width: 88%; height: 88%; border-radius: 50%;
       background: radial-gradient(circle at 50% 50%, rgba(108,180,255,0.12) 0%, rgba(108,180,255,0.03) 55%, transparent 78%), var(--radar-bg);
@@ -657,13 +657,14 @@
     .ac-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     .ac-table th {
       text-align: left; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em;
-      color: var(--text-muted); padding: 0 6px 8px; border-bottom: 1px solid var(--divider); font-weight: 600;
+      color: var(--text-muted); padding: 0 8px 8px; border-bottom: 1px solid var(--divider); font-weight: 600;
+      white-space: nowrap;
     }
-    .ac-table td { padding: 9px 6px; border-bottom: 1px solid var(--divider); font-size: 0.92rem; color: var(--text-secondary); }
+    .ac-table td { padding: 9px 8px; border-bottom: 1px solid var(--divider); font-size: 0.92rem; color: var(--text-secondary); white-space: nowrap; }
     .ac-table tr:last-child td { border-bottom: none; }
     .ac-table tr.nearest td:first-child { color: var(--radar-plane-near); font-weight: 700; }
     .ac-table td:first-child { color: var(--text-primary); font-weight: 600; }
-    .ac-right { text-align: right; }
+    .ac-table th.ac-right, .ac-table td.ac-right { text-align: right; }
 
     /* =====================================================================
      * PAGE 3: WEATHER (7-day selectable + hourly breakdown)
@@ -1907,7 +1908,10 @@
       <section class="page" id="page-radar">
         <div class="page-header">
           <h1 class="page-title" id="radar-page-title">Радар ADS-B</h1>
-          <div class="badge" id="rf-badge"><span class="badge-dot"></span><span id="rf-badge-text">Загрузка</span></div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <a class="badge" id="rf-tar1090" href="#" target="_blank" style="display:none;text-decoration:none;color:var(--accent);">tar1090 ↗</a>
+            <div class="badge" id="rf-badge"><span class="badge-dot"></span><span id="rf-badge-text">Загрузка</span></div>
+          </div>
         </div>
         <div class="radar-layout">
           <div class="card radar-full-card">
@@ -1948,8 +1952,8 @@
               <div class="card-header"><span class="card-title">Борты в небе</span><span class="page-sub" id="rf-range-lbl">до 110 км</span></div>
               <div class="ac-table-wrap">
                 <table class="ac-table">
-                  <thead><tr><th>Рейс</th><th class="ac-right">Км</th><th class="ac-right">Высота</th><th class="ac-right">Скор.</th><th class="ac-right">Курс</th></tr></thead>
-                  <tbody id="rf-tbody"><tr><td colspan="5" style="color:var(--text-muted); text-align:center; padding:18px;">Ожидание данных…</td></tr></tbody>
+                  <thead><tr><th>Рейс</th><th class="ac-right">Км</th><th class="ac-right">Высота</th><th class="ac-right">Скор.</th><th class="ac-right">Курс</th><th class="ac-right">Сигнал</th></tr></thead>
+                  <tbody id="rf-tbody"><tr><td colspan="6" style="color:var(--text-muted); text-align:center; padding:18px;">Ожидание данных…</td></tr></tbody>
                 </table>
               </div>
             </div>
@@ -2860,6 +2864,15 @@
       $("hrm-badge-text").textContent = isLive ? "LIVE" : "ДЕМО";
       $("rf-badge").className = isLive ? "badge live" : "badge";
       $("rf-badge-text").textContent = badgeTxt;
+      const tarLink = $("rf-tar1090");
+      if (tarLink) {
+        if (isLive && String(data.source || "").includes("readsb")) {
+          tarLink.href = `http://${location.hostname}/tar1090`;
+          tarLink.style.display = "inline-flex";
+        } else {
+          tarLink.style.display = "none";
+        }
+      }
 
       const list = data.aircraft || [];
       const nearest = data.nearest || null;
@@ -2924,6 +2937,7 @@
 
       $("rf-tbody").innerHTML = list.length ? list.map((ac, idx) => {
         const trend = ac.vr_fpm > 200 ? " ↑" : (ac.vr_fpm < -200 ? " ↓" : "");
+        const rssiTxt = ac.rssi != null ? `${ac.rssi.toFixed(1)} дБ` : "—";
         return `
           <tr class="${idx === 0 ? "nearest" : ""}">
             <td>${esc(ac.callsign || ac.hex)}</td>
@@ -2931,9 +2945,10 @@
             <td class="ac-right">${ac.alt_m != null ? `${ac.alt_m.toLocaleString("ru-RU")} м${trend}` : "—"}</td>
             <td class="ac-right">${ac.speed_kmh != null ? `${ac.speed_kmh}` : "—"}</td>
             <td class="ac-right">${Math.round(ac.track || 0)}°</td>
+            <td class="ac-right" style="color:var(--text-muted);">${rssiTxt}</td>
           </tr>
         `;
-      }).join("") : `<tr><td colspan="5" style="color:var(--text-muted); text-align:center; padding:18px;">Нет бортов в радиусе</td></tr>`;
+      }).join("") : `<tr><td colspan="6" style="color:var(--text-muted); text-align:center; padding:18px;">Нет бортов в радиусе</td></tr>`;
     }
 
     async function fetchRadar() {
