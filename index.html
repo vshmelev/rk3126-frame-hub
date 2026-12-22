@@ -654,8 +654,9 @@
     }
     .rl-item { display: inline-flex; align-items: center; gap: 5px; }
     .rl-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-    .ac-cs-wrap { display: flex; flex-direction: column; gap: 1px; line-height: 1.15; }
+    .ac-cs-wrap { display: flex; flex-direction: column; gap: 1px; line-height: 1.18; }
     .ac-sub { font-size: 0.7rem; color: var(--text-muted); font-weight: 500; }
+    .ac-air { font-size: 0.72rem; color: var(--text-secondary); font-weight: 500; margin-left: 6px; }
     .ac-mil {
       display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px;
       font-size: 0.62rem; font-weight: 700; background: rgba(255, 126, 117, 0.22); color: var(--down);
@@ -2923,8 +2924,10 @@
         const parts = [`${nearest.distance_km.toFixed(0)} км`];
         if (nearest.alt_m != null) parts.push(`${nearest.alt_m.toLocaleString("ru-RU")} м`);
         if (nearest.speed_kmh != null) parts.push(`${nearest.speed_kmh} км/ч`);
-        const csLabel = nearest.type_code ? `${nearest.callsign || "—"} · ${nearest.type_code}` : (nearest.callsign || "—");
-        $("hrm-cs").textContent = csLabel;
+        const titleTxt = nearest.has_callsign !== false
+          ? (nearest.airline ? `${nearest.callsign} · ${nearest.airline}` : (nearest.callsign || "—"))
+          : (nearest.reg || nearest.callsign || "—");
+        $("hrm-cs").textContent = titleTxt;
         $("hrm-meta").textContent = parts.join(" · ");
       } else {
         $("hrm-cs").textContent = "—";
@@ -2997,7 +3000,8 @@
         e.label.setAttribute("fill", isNear ? "#ffffff" : "var(--radar-label)");
         e.label.setAttribute("font-size", isNear ? "12" : "10.5");
         e.label.setAttribute("font-weight", isNear ? "700" : "500");
-        const tag = ac.type_code ? `${ac.callsign || ""} ${ac.type_code}`.trim() : (ac.callsign || "");
+        const scopeMain = ac.has_callsign !== false ? (ac.callsign || "") : (ac.reg || ac.callsign || "");
+        const tag = ac.type_code ? `${scopeMain} · ${ac.type_code}`.trim() : scopeMain;
         if (e.label.textContent !== tag) e.label.textContent = tag;
       });
       for (const [k, e] of planeNodes.entries()) {
@@ -3013,12 +3017,24 @@
         const trend = ac.vr_fpm > 200 ? " ↑" : (ac.vr_fpm < -200 ? " ↓" : "");
         const rssiTxt = ac.rssi != null ? `${ac.rssi.toFixed(1)} дБ` : "—";
         const altCol = altColor(ac.alt_m, isNight);
-        const subParts = [ac.type_code, ac.reg].filter(Boolean);
+        const hasCs = ac.has_callsign !== false;
+        const mainId = hasCs ? (ac.callsign || ac.hex) : (ac.reg || ac.callsign || ac.hex);
+        const modelTxt = ac.type_desc || ac.type_code || "";
+        const subParts = [];
+        if (modelTxt) subParts.push(modelTxt);
+        if (hasCs && ac.reg) subParts.push(ac.reg);
+        else if (!hasCs && ac.reg && ac.hex) subParts.push(`ICAO ${String(ac.hex).toUpperCase()}`);
+        const tipParts = [
+          ac.hex ? `ICAO: ${String(ac.hex).toUpperCase()}` : "",
+          ac.type_code ? `Тип: ${ac.type_code}` : "",
+          ac.reg ? `Рег.: ${ac.reg}` : "",
+          ac.squawk ? `Squawk: ${ac.squawk}` : "",
+        ].filter(Boolean);
         return `
-          <tr class="${idx === 0 ? "nearest" : ""}">
+          <tr class="${idx === 0 ? "nearest" : ""}" title="${esc(tipParts.join(" · "))}">
             <td>
               <div class="ac-cs-wrap">
-                <span><span class="rl-dot" style="background:${ac.military && !isNight ? "#ff7e75" : altCol};margin-right:6px;vertical-align:middle;"></span>${esc(ac.callsign || ac.hex)}${ac.military ? `<span class="ac-mil">MIL</span>` : ""}</span>
+                <span><span class="rl-dot" style="background:${ac.military && !isNight ? '#ff7e75' : altCol};margin-right:6px;vertical-align:middle;"></span>${esc(mainId)}${ac.airline ? `<span class="ac-air">${esc(ac.airline)}</span>` : ""}${ac.military ? `<span class="ac-mil">MIL</span>` : ""}</span>
                 ${subParts.length ? `<span class="ac-sub">${esc(subParts.join(" · "))}</span>` : ""}
               </div>
             </td>

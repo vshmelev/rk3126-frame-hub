@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import re
 import threading
 import time
 import urllib.error
@@ -31,6 +32,58 @@ AIRCRAFT_URLS = (
     "http://127.0.0.1/dump1090/data/aircraft.json",
 )
 FR24_MONITOR_URL = "http://127.0.0.1:8754/monitor.json"
+
+AIRLINE_PREFIXES = {
+    "RYR": "Ryanair", "RUK": "Ryanair UK", "WZZ": "Wizz Air", "WMT": "Wizz Air",
+    "LOT": "LOT", "DLH": "Lufthansa", "CLH": "Lufthansa", "EWG": "Eurowings",
+    "EZY": "easyJet", "EJU": "easyJet", "EZS": "easyJet", "EXS": "Jet2",
+    "THY": "Turkish Airlines", "TKJ": "AJet", "PGT": "Pegasus", "SXS": "SunExpress",
+    "UAE": "Emirates", "QTR": "Qatar Airways", "ETD": "Etihad", "SVA": "Saudia",
+    "BAW": "British Airways", "AFR": "Air France", "KLM": "KLM", "BEL": "Brussels",
+    "SAS": "SAS", "FIN": "Finnair", "AUA": "Austrian", "SWR": "SWISS",
+    "IBE": "Iberia", "VLG": "Vueling", "TAP": "TAP Air", "ITY": "ITA Airways",
+    "AEE": "Aegean", "ENT": "Enter Air", "TVS": "Smartwings", "TVP": "Smartwings PL",
+    "LLX": "Small Planet", "BTI": "airBaltic", "CFG": "Condor", "TUI": "TUI",
+    "TOM": "TUI", "TRA": "Transavia", "EIN": "Aer Lingus", "NAX": "Norwegian",
+    "NSZ": "Norwegian", "NOZ": "Norwegian", "ELY": "El Al", "ROT": "TAROM",
+    "UZB": "Uzbekistan", "KZR": "Air Astana", "AIC": "Air India", "CPA": "Cathay",
+    "SIA": "Singapore", "KAL": "Korean Air", "AAR": "Asiana", "ANA": "ANA",
+    "JAL": "JAL", "EVA": "EVA Air", "CAL": "China Airlines", "CCA": "Air China",
+    "UAL": "United", "DAL": "Delta", "AAL": "American", "ACA": "Air Canada",
+    "FDX": "FedEx", "UPS": "UPS", "CLX": "Cargolux", "BCS": "DHL", "DHK": "DHL",
+    "GTI": "Atlas Air", "QFA": "Qantas", "VJH": "VistaJet", "NJE": "NetJets",
+}
+
+_BRAND_CASE = {
+    "AIRBUS": "Airbus", "BOEING": "Boeing", "EMBRAER": "Embraer",
+    "BOMBARDIER": "Bombardier", "ATR": "ATR", "CESSNA": "Cessna",
+    "PIPER": "Piper", "BEECHCRAFT": "Beechcraft", "GULFSTREAM": "Gulfstream",
+    "DASSAULT": "Dassault", "CIRRUS": "Cirrus", "DIAMOND": "Diamond",
+    "LOCKHEED": "Lockheed", "DE HAVILLAND": "De Havilland", "PILATUS": "Pilatus",
+}
+
+
+def _prettify_type_desc(desc: str) -> str:
+    s = (desc or "").strip()
+    if not s:
+        return ""
+    # Normalize "AIRBUS A-321neo" -> "Airbus A321neo", keep "737-800" hyphens intact
+    s = re.sub(r"\b([AB])-(\d{3})", r"\1\2", s)
+    parts = s.split()
+    if parts:
+        first_up = parts[0].upper()
+        if first_up in _BRAND_CASE:
+            parts[0] = _BRAND_CASE[first_up]
+        elif parts[0].isupper() and len(parts[0]) > 3:
+            parts[0] = parts[0].title()
+    return " ".join(parts)
+
+
+def _airline_from_callsign(callsign: str) -> str:
+    cs = (callsign or "").strip().upper()
+    if len(cs) >= 4 and cs[:3].isalpha() and any(ch.isdigit() for ch in cs[3:]):
+        return AIRLINE_PREFIXES.get(cs[:3], "")
+    return ""
 
 
 def haversine_km_and_bearing(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, float]:
@@ -320,8 +373,11 @@ class RadarService:
                         track = mem.get("track")
                     if vr_fpm is None:
                         vr_fpm = mem.get("vr_fpm", 0)
+                    raw_flight = str(item.get("flight", "")).strip()
                     if squawk is None:
                         squawk = mem.get("squawk")
+                    if not raw_flight:
+                        raw_flight = str(mem.get("flight", "") or "")
                     self._ac_memory[hex_code] = {
                         "ts": now_ts,
                         "alt_ft": alt_ft,
@@ -329,11 +385,15 @@ class RadarService:
                         "track": track,
                         "vr_fpm": vr_fpm,
                         "squawk": squawk,
+                        "flight": raw_flight,
                     }
 
-                    callsign = str(item.get("flight", "")).strip() or hex_code.upper()
+                    has_callsign = bool(raw_flight)
+                    callsign = raw_flight or hex_code.upper()
                     alt_m = round(alt_ft * 0.3048) if alt_ft is not None else None
                     meta = self._lookup_aircraft_meta(hex_code)
+                    type_label = _prettify_type_desc(meta.get("type_desc", ""))
+                    airline = _airline_from_callsign(raw_flight) if has_callsign else ""
 
                     # Append to compact trail (max 14 pts, skip if moved < 0.7 km)
                     tr = self._trails.setdefault(hex_code, [])
@@ -345,9 +405,11 @@ class RadarService:
                     aircraft.append({
                         "hex": hex_code,
                         "callsign": callsign,
+                        "has_callsign": has_callsign,
+                        "airline": airline,
                         "reg": meta.get("reg", ""),
                         "type_code": meta.get("type_code", ""),
-                        "type_desc": meta.get("type_desc", ""),
+                        "type_desc": type_label,
                         "military": bool(meta.get("military", False)),
                         "lat": round(lat_f, 4),
                         "lon": round(lon_f, 4),
