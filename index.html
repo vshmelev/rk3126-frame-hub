@@ -288,24 +288,17 @@
       flex: 1;
       min-height: 0;
       display: grid;
-      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-      gap: 16px;
-    }
-    .home-left, .home-right {
-      display: flex;
-      flex-direction: column;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+      grid-template-rows: minmax(0, 1.18fr) minmax(0, 0.9fr);
       gap: 14px;
-      min-height: 0;
-      min-width: 0;
     }
 
     .home-clock-card {
-      padding: 20px 26px 18px;
+      padding: 24px 28px;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 6px;
-      flex: 0.9;
+      gap: 8px;
     }
     .clock {
       display: flex;
@@ -314,16 +307,16 @@
       font-weight: 700;
       letter-spacing: -0.045em;
       line-height: 0.9;
-      font-size: clamp(4.4rem, 13.5vmin, 7.4rem);
+      font-size: clamp(4.8rem, 15.5vmin, 8.2rem);
     }
-    .clock-seconds { font-size: clamp(1.6rem, 3.6vmin, 2.3rem); font-weight: 400; color: var(--text-secondary); margin-left: 10px; }
-    .date { font-size: clamp(1.1rem, 2.5vmin, 1.5rem); font-weight: 500; color: var(--text-secondary); }
+    .clock-seconds { font-size: clamp(1.8rem, 4vmin, 2.5rem); font-weight: 400; color: var(--text-secondary); margin-left: 10px; }
+    .date { font-size: clamp(1.15rem, 2.7vmin, 1.6rem); font-weight: 500; color: var(--text-secondary); }
     .home-status-line {
-      margin-top: 4px;
+      margin-top: 8px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 0.84rem;
+      font-size: 0.86rem;
       color: var(--text-muted);
       font-variant-numeric: tabular-nums;
     }
@@ -332,14 +325,13 @@
       display: flex;
       flex-direction: column;
       cursor: pointer;
-      flex: 1.1;
     }
     .home-weather-card {
-      padding: 16px 22px 12px;
+      padding: 18px 22px 14px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       flex: 1;
     }
     .hw-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -390,22 +382,36 @@
     .hfm-p { font-size: 0.7rem; color: var(--accent); min-height: 0.95em; }
 
     .home-radar-mini {
-      padding: 16px 20px;
+      padding: 18px 22px;
       display: flex;
-      align-items: center;
+      flex-direction: column;
       justify-content: space-between;
-      gap: 14px;
+      gap: 12px;
       cursor: pointer;
-      flex-shrink: 0;
     }
-    .hrm-left { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    .hrm-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
-    .hrm-main { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .hrm-cs { font-size: 1.42rem; font-weight: 700; color: var(--radar-plane-near); }
-    .hrm-meta { font-size: 0.96rem; color: var(--text-secondary); }
-    .hrm-count { text-align: right; flex-shrink: 0; }
-    .hrm-count-val { font-size: 2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-    .hrm-count-lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .hrm-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .hrm-left { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .hrm-title { font-size: 0.98rem; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+    .hrm-main { display: flex; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hrm-cs { font-size: 1.8rem; font-weight: 700; color: var(--radar-plane-near); letter-spacing: -0.01em; }
+    .hrm-meta { font-size: 1.02rem; color: var(--text-secondary); }
+    .hrm-stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .hrm-stat {
+      padding: 10px 10px;
+      border-radius: 12px;
+      background: var(--surface-soft);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .hrm-count-val { font-size: 1.45rem; font-weight: 700; line-height: 1.05; }
+    .hrm-count-lbl { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
 
     /* Shared Tasks UI */
     .tasks-card {
@@ -787,9 +793,10 @@
       .page-header { flex-wrap: wrap; gap: 6px; }
       .page-title { font-size: 1.32rem; }
 
-      /* Home stacked cleanly (Clock → Weather+4d → Tasks → Radar) */
+      /* Home stacked cleanly (Clock → Weather+4d → Radar → Tasks) */
       .home-top {
         grid-template-columns: 1fr;
+        grid-template-rows: auto;
         gap: 12px;
       }
       .home-clock-card { padding: 18px 18px 16px; flex: none; }
@@ -887,82 +894,79 @@
 
     <!-- Main Content Stage -->
     <main class="stage">
-      <!-- PAGE 1: HOME -->
+      <!-- PAGE 1: HOME (balanced 2x2 hero grid + calm markets strip) -->
       <section class="page" id="page-home">
         <div class="home-top">
-          <div class="home-left">
-            <div class="card home-clock-card">
-              <div class="clock"><span id="hm">--:--</span><span class="clock-seconds" id="sec">--</span></div>
-              <div class="date" id="date">Загрузка даты…</div>
-              <div class="home-status-line">
-                <span id="home-weather-status"><span class="status-dot"></span>Погода…</span>
-                <span id="mode-hint">Ночной режим: 22:30–07:00</span>
-              </div>
-            </div>
-
-            <div class="card home-weather-group" id="home-weather-card" title="Открыть подробную погоду">
-              <div class="home-weather-card">
-                <div class="hw-main">
-                  <div class="hw-left">
-                    <div class="weather-icon" id="hw-icon"></div>
-                    <div>
-                      <div class="temperature" id="hw-temp">--°</div>
-                      <div class="condition-line" id="hw-cond">Загрузка…</div>
-                    </div>
-                  </div>
-                  <div class="hw-right">
-                    <div class="location" id="hw-city">—</div>
-                    <div class="sun-row">
-                      <span class="sun-item"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 6l3-3 3 3"/></svg><span id="hw-sunrise">--:--</span></span>
-                      <span class="sun-item"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round"><path d="M12 6V3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 3l3 3 3-3"/></svg><span id="hw-sunset">--:--</span></span>
-                    </div>
-                  </div>
-                </div>
-                <div class="hw-metrics">
-                  <div class="metric"><span class="metric-label">Ощущ.</span><span class="metric-value" id="hw-feels">--°</span></div>
-                  <div class="metric">
-                    <span class="metric-label">Мин / Макс</span>
-                    <span class="metric-value" id="hw-minmax">--° / --°</span>
-                    <div class="temp-range"><div class="temp-range-fill"></div><div class="temp-range-dot" id="hw-dot"></div></div>
-                  </div>
-                  <div class="metric"><span class="metric-label">Влажность</span><span class="metric-value" id="hw-hum">--%</span></div>
-                  <div class="metric"><span class="metric-label">Ветер</span><span class="metric-value" id="hw-wind">-- м/с</span></div>
-                </div>
-              </div>
-              <div class="hfm-grid" id="hfm-grid"></div>
+          <div class="card home-clock-card">
+            <div class="clock"><span id="hm">--:--</span><span class="clock-seconds" id="sec">--</span></div>
+            <div class="date" id="date">Загрузка даты…</div>
+            <div class="home-status-line">
+              <span id="home-weather-status"><span class="status-dot"></span>Погода…</span>
+              <span id="mode-hint">Ночной режим: 22:30–07:00</span>
             </div>
           </div>
 
-          <div class="home-right">
-            <div class="card tasks-card">
-              <div class="card-header">
-                <div class="card-title">
-                  <span>Задачи на сегодня</span>
-                  <span class="tasks-count" id="ht-count">0</span>
-                  <span class="tasks-count overdue" id="ht-overdue" style="display:none;">0</span>
+          <div class="card home-weather-group" id="home-weather-card" title="Открыть подробную погоду">
+            <div class="home-weather-card">
+              <div class="hw-main">
+                <div class="hw-left">
+                  <div class="weather-icon" id="hw-icon"></div>
+                  <div>
+                    <div class="temperature" id="hw-temp">--°</div>
+                    <div class="condition-line" id="hw-cond">Загрузка…</div>
+                  </div>
                 </div>
-                <span class="tasks-url" id="ht-url"></span>
+                <div class="hw-right">
+                  <div class="location" id="hw-city">—</div>
+                  <div class="sun-row">
+                    <span class="sun-item"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 6l3-3 3 3"/></svg><span id="hw-sunrise">--:--</span></span>
+                    <span class="sun-item"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round"><path d="M12 6V3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 3l3 3 3-3"/></svg><span id="hw-sunset">--:--</span></span>
+                  </div>
+                </div>
               </div>
-              <div class="task-alert" id="ht-alert" style="display:none;"></div>
-              <div class="tasks-list" id="ht-list"><div class="tasks-empty">Загрузка задач…</div></div>
+              <div class="hw-metrics">
+                <div class="metric"><span class="metric-label">Ощущ.</span><span class="metric-value" id="hw-feels">--°</span></div>
+                <div class="metric">
+                  <span class="metric-label">Мин / Макс</span>
+                  <span class="metric-value" id="hw-minmax">--° / --°</span>
+                  <div class="temp-range"><div class="temp-range-fill"></div><div class="temp-range-dot" id="hw-dot"></div></div>
+                </div>
+                <div class="metric"><span class="metric-label">Влажность</span><span class="metric-value" id="hw-hum">--%</span></div>
+                <div class="metric"><span class="metric-label">Ветер</span><span class="metric-value" id="hw-wind">-- м/с</span></div>
+              </div>
             </div>
+            <div class="hfm-grid" id="hfm-grid"></div>
+          </div>
 
-            <div class="card home-radar-mini" id="home-radar-mini" title="Открыть радар">
-              <div class="hrm-left">
-                <div class="hrm-title">
-                  <span>Радар</span>
-                  <span class="badge" id="hrm-badge"><span class="badge-dot"></span><span id="hrm-badge-text">Демо</span></span>
-                </div>
-                <div class="hrm-main">
-                  <span class="hrm-cs" id="hrm-cs">—</span>
-                  <span class="hrm-meta" id="hrm-meta">Ожидание данных…</span>
-                </div>
-              </div>
-              <div class="hrm-count">
-                <div class="hrm-count-val" id="hrm-count">0</div>
-                <div class="hrm-count-lbl">в радиусе</div>
+          <div class="card home-radar-mini" id="home-radar-mini" title="Открыть радар">
+            <div class="hrm-top">
+              <span class="hrm-title">Радар ADS-B</span>
+              <span class="badge" id="hrm-badge"><span class="badge-dot"></span><span id="hrm-badge-text">Демо</span></span>
+            </div>
+            <div class="hrm-left">
+              <div class="hrm-main">
+                <span class="hrm-cs" id="hrm-cs">—</span>
+                <span class="hrm-meta" id="hrm-meta">Ожидание данных…</span>
               </div>
             </div>
+            <div class="hrm-stats-row">
+              <div class="hrm-stat"><span class="hrm-count-val" id="hrm-count">0</span><span class="hrm-count-lbl">В радиусе</span></div>
+              <div class="hrm-stat"><span class="hrm-count-val" id="hrm-maxkm">—</span><span class="hrm-count-lbl">Макс. км</span></div>
+              <div class="hrm-stat"><span class="hrm-count-val" id="hrm-seen">—</span><span class="hrm-count-lbl">За день</span></div>
+            </div>
+          </div>
+
+          <div class="card tasks-card">
+            <div class="card-header">
+              <div class="card-title">
+                <span>Задачи на сегодня</span>
+                <span class="tasks-count" id="ht-count">0</span>
+                <span class="tasks-count overdue" id="ht-overdue" style="display:none;">0</span>
+              </div>
+              <span class="tasks-url" id="ht-url"></span>
+            </div>
+            <div class="task-alert" id="ht-alert" style="display:none;"></div>
+            <div class="tasks-list" id="ht-list"><div class="tasks-empty">Загрузка задач…</div></div>
           </div>
         </div>
 
@@ -1557,6 +1561,8 @@
       const st = data.stats || {};
 
       $("hrm-count").textContent = String(st.in_range ?? list.length);
+      $("hrm-maxkm").textContent = isLive && st.max_range_km ? `${Math.round(st.max_range_km)}` : "—";
+      $("hrm-seen").textContent = isLive ? String(st.seen_today ?? 0) : "—";
       if (nearest) {
         const parts = [`${nearest.distance_km.toFixed(0)} км`];
         if (nearest.alt_m != null) parts.push(`${nearest.alt_m.toLocaleString("ru-RU")} м`);
