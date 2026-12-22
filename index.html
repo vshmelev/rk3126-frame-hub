@@ -2236,35 +2236,44 @@
         : null;
 
       const valve = controls.find((e) => e.domain === "valve");
-      let smokeEnt = null;
+      const climate = controls.find((e) => e.domain === "climate");
+      const light = controls.find((e) => e.domain === "light");
+      const sw = controls.find((e) => e.domain === "switch");
       let anyAlert = false;
-      const lowBats = [];
+      let alertLabel = "";
       for (const s of grouped.security) {
         for (const it of s.items) {
           const f = fmtSensorState(it);
-          if (f.alert) anyAlert = true;
-          if (it.device_class === "smoke") smokeEnt = it;
-        }
-        if (s.bat && s.bat.available) {
-          const b = Number(s.bat.state);
-          if (Number.isFinite(b) && b > 0 && b <= 15) {
-            const shortName = s.label.replace(/detector/i, "").replace(/sensor/i, "").trim() || s.label;
-            lowBats.push({ pct: Math.round(b), name: shortName });
+          if (f.alert) {
+            anyAlert = true;
+            alertLabel = it.device_class === "smoke" ? "ДЫМ!" : (it.device_class === "moisture" ? "ПРОТЕЧКА!" : f.val);
           }
         }
       }
-      for (const c of grouped.climate) {
-        if (c.bat && c.bat.available) {
-          const b = Number(c.bat.state);
-          if (Number.isFinite(b) && b > 0 && b <= 15) lowBats.push({ pct: Math.round(b), name: c.label });
-        }
-      }
-      lowBats.sort((a, b) => a.pct - b.pct);
       const waterClosed = valve && valve.state === "closed";
 
       const tiles = [];
-      if (avgTemp != null) {
-        tiles.push(`<div class="hhs-tile" data-open-sh-tab="sensors"><span class="hhs-lbl">Внутри</span><div class="hhs-val-row"><span class="hhs-val">${avgTemp.toFixed(1)}°</span>${avgHum != null ? `<span class="hhs-sub">${avgHum}%</span>` : ""}</div></div>`);
+      if (anyAlert) {
+        tiles.push(`<div class="hhs-tile" data-open-sh-tab="sensors"><span class="hhs-lbl">Тревога</span><div class="hhs-val-row"><span class="hhs-val alert">${esc(alertLabel)}</span></div></div>`);
+      }
+      if (valve) {
+        tiles.push(`<div class="hhs-tile"><span class="hhs-lbl">Вода</span><div class="hhs-val-row"><span class="hhs-val ${waterClosed ? "alert" : "ok"}">${waterClosed ? "Закрыта" : "Открыта"}</span></div></div>`);
+      }
+      if (climate) {
+        const ca = climate.attributes || {};
+        const curT = ca.current_temperature != null ? `${Number(ca.current_temperature).toFixed(1)}°` : "—";
+        const tgtT = ca.temperature != null ? `${Number(ca.temperature).toFixed(0)}°` : "";
+        const modeTxt = ca.preset_mode ? (STATE_RU[ca.preset_mode] || ca.preset_mode) : "";
+        const sub = [tgtT ? `→ ${tgtT}` : "", modeTxt].filter(Boolean).join(" · ");
+        tiles.push(`<div class="hhs-tile"><span class="hhs-lbl">Отопление</span><div class="hhs-val-row"><span class="hhs-val">${esc(curT)}</span>${sub ? `<span class="hhs-sub">${esc(sub)}</span>` : ""}</div></div>`);
+      }
+      if (light) {
+        const isOn = light.state === "on";
+        tiles.push(`<div class="hhs-tile"><span class="hhs-lbl">Свет</span><div class="hhs-val-row"><span class="hhs-val ${isOn ? "ok" : "muted"}">${isOn ? "Вкл" : "Выкл"}</span></div></div>`);
+      }
+      if (sw) {
+        const isOn = sw.state === "on";
+        tiles.push(`<div class="hhs-tile"><span class="hhs-lbl">Розетки</span><div class="hhs-val-row"><span class="hhs-val ${isOn ? "ok" : "muted"}">${isOn ? "Вкл" : "Выкл"}</span></div></div>`);
       }
       if (sum.total_power_w != null) {
         tiles.push(`<div class="hhs-tile"><span class="hhs-lbl">Мощность</span><div class="hhs-val-row"><span class="hhs-val">${Math.round(sum.total_power_w)}</span><span class="hhs-sub">Вт</span></div></div>`);
@@ -2273,18 +2282,6 @@
         const dKwh = Number(energy.daily_kwh).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const dPln = energy.daily_pln != null ? `${Number(energy.daily_pln).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł` : "кВт⋅ч";
         tiles.push(`<div class="hhs-tile"><span class="hhs-lbl">Сегодня</span><div class="hhs-val-row"><span class="hhs-val">${dKwh}</span><span class="hhs-sub">кВт⋅ч · ${dPln}</span></div></div>`);
-      }
-      if (valve) {
-        tiles.push(`<div class="hhs-tile"><span class="hhs-lbl">Вода</span><div class="hhs-val-row"><span class="hhs-val ${waterClosed ? "alert" : "ok"}">${waterClosed ? "Закрыта" : "Открыта"}</span></div></div>`);
-      }
-      if (smokeEnt) {
-        const sf = fmtSensorState(smokeEnt);
-        tiles.push(`<div class="hhs-tile" data-open-sh-tab="sensors"><span class="hhs-lbl">Дым</span><div class="hhs-val-row"><span class="hhs-val ${sf.alert ? "alert" : "ok"}">${esc(sf.val)}</span></div></div>`);
-      }
-      if (lowBats.length) {
-        const first = lowBats[0];
-        const extra = lowBats.length > 1 ? ` (+${lowBats.length - 1})` : "";
-        tiles.push(`<div class="hhs-tile" data-open-sh-tab="sensors"><span class="hhs-lbl">Батарея</span><div class="hhs-val-row"><span class="hhs-val warn">⚠ ${first.pct}%</span><span class="hhs-sub">${esc(first.name)}${extra}</span></div></div>`);
       }
 
       if (!tiles.length) {
