@@ -54,6 +54,14 @@ EXCLUDED_ENTITY_SUBSTRINGS = (
     "_signal_strength",
     "_rssi",
     "_last_seen",
+    "external_ip",
+    "backup_backup_manager",
+    "backup_last_",
+    "backup_next_",
+    "sun_next_",
+    "_download_speed",
+    "_upload_speed",
+    "deskjet",
 )
 
 
@@ -324,9 +332,11 @@ class HomeAssistantService:
             e for e in formatted
             if not any(sub in e["entity_id"].lower() for sub in EXCLUDED_ENTITY_SUBSTRINGS)
             and e["entity_id"] not in ("sensor.sun_next_dawn", "sensor.sun_next_dusk", "sensor.sun_next_midnight", "sensor.sun_next_noon", "sensor.sun_next_rising", "sensor.sun_next_setting")
+            and not (e["domain"] == "sensor" and e["device_class"] == "enum" and "printer" in e["entity_id"].lower())
         ]
+        # Prefer all known smart-home controls & power/climate sensors before raising cap
         filtered.sort(key=score)
-        return filtered[:24]
+        return filtered[:32]
 
     def _build_summary(self, entities: list[dict[str, Any]]) -> dict[str, Any]:
         lights_on = sum(1 for e in entities if e["domain"] == "light" and e["state"] == "on")

@@ -925,7 +925,7 @@
 
     .sh-sensors-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
       gap: 10px;
       padding-bottom: 14px;
       flex-shrink: 0;
@@ -938,10 +938,43 @@
       font-variant-numeric: tabular-nums;
     }
     .sh-sensor.alert { border-color: rgba(255, 126, 117, 0.52); background: rgba(255, 126, 117, 0.14); }
-    .sh-sensor-name { font-size: 0.78rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sh-sensor-name { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.25; word-break: break-word; }
     .sh-sensor-val { font-size: 1.32rem; font-weight: 700; color: var(--text-primary); }
     .sh-sensor.alert .sh-sensor-val { color: var(--down); }
     .sh-sensor-unit { font-size: 0.8rem; font-weight: 500; color: var(--text-muted); margin-left: 3px; }
+
+    .sh-power-card {
+      padding: 14px 18px;
+      flex-shrink: 0;
+    }
+    .sh-power-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .sh-phase-box {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--surface-soft);
+      border: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .sh-phase-box.total {
+      border-color: rgba(108, 180, 255, 0.28);
+      background: var(--accent-soft);
+    }
+    body[data-theme="night"] .sh-phase-box.total {
+      border-color: var(--divider);
+      background: var(--surface-soft);
+    }
+    .sh-phase-hdr { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .sh-phase-box.total .sh-phase-hdr { color: var(--accent); }
+    .sh-phase-main { font-size: 1.55rem; font-weight: 700; line-height: 1.05; color: var(--text-primary); }
+    .sh-phase-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.86rem; color: var(--text-secondary); }
+    .sh-phase-unit { font-size: 0.78rem; color: var(--text-muted); margin-left: 2px; font-weight: 500; }
 
     .sh-setup {
       padding: 24px 26px;
@@ -1378,6 +1411,7 @@
       /* Smart Home stacked */
       #page-smarthome { overflow-y: visible; padding-right: 0; }
       .sh-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sh-power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sh-sensors-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
       /* Settings stacked */
@@ -2644,6 +2678,81 @@
       if (typeof fn === "function") fn();
     });
 
+    const friendlyShName = (name) => {
+      const s = String(name || "").trim();
+      const map = {
+        "Main module Water": "Вода",
+        "Main module Heating": "Отопление",
+        "Main module Lighting": "Свет",
+        "Main module Sockets": "Розетки",
+      };
+      if (map[s]) return map[s];
+      return s
+        .replace(/^Main module\s+/i, "")
+        .replace(/Power \(phase (\d)\)/i, "Мощность · Ф$1")
+        .replace(/Current \(phase (\d)\)/i, "Ток · Ф$1")
+        .replace(/Voltage \(phase (\d)\)/i, "Напряж. · Ф$1")
+        .replace(/Total Power/i, "Мощность · всего")
+        .replace(/Total Current/i, "Ток · всего")
+        .replace(/Total Voltage/i, "Напряж. · всего");
+    };
+
+    function buildPhasePanel(sensors) {
+      const buckets = {
+        p1: { label: "Фаза 1", power: null, current: null, voltage: null },
+        p2: { label: "Фаза 2", power: null, current: null, voltage: null },
+        p3: { label: "Фаза 3", power: null, current: null, voltage: null },
+        total: { label: "Всего", power: null, current: null, voltage: null, isTotal: true },
+      };
+      const used = new Set();
+      for (const e of sensors) {
+        const keyStr = `${e.entity_id} ${e.friendly_name || e.name}`.toLowerCase();
+        let bKey = null;
+        if (keyStr.includes("phase_1") || keyStr.includes("phase 1")) bKey = "p1";
+        else if (keyStr.includes("phase_2") || keyStr.includes("phase 2")) bKey = "p2";
+        else if (keyStr.includes("phase_3") || keyStr.includes("phase 3")) bKey = "p3";
+        else if (keyStr.includes("total_power") || keyStr.includes("total_current") || keyStr.includes("total_voltage") || keyStr.includes("total power") || keyStr.includes("total current") || keyStr.includes("total voltage")) bKey = "total";
+        if (!bKey) continue;
+        if (keyStr.includes("power")) { buckets[bKey].power = e; used.add(e.entity_id); }
+        else if (keyStr.includes("current")) { buckets[bKey].current = e; used.add(e.entity_id); }
+        else if (keyStr.includes("voltage")) { buckets[bKey].voltage = e; used.add(e.entity_id); }
+      }
+      if (used.size < 3) return { html: "", usedIds: new Set() };
+      const fmtVal = (e, dec, fallbackUnit) => {
+        if (!e || !e.available) return { v: "—", u: "" };
+        const n = Number(e.state);
+        if (!Number.isFinite(n)) return { v: e.state, u: "" };
+        return {
+          v: n.toLocaleString("ru-RU", { minimumFractionDigits: dec, maximumFractionDigits: dec }),
+          u: e.unit === "W" ? "Вт" : (e.unit === "V" ? "В" : (e.unit || fallbackUnit)),
+        };
+      };
+      const cols = ["p1", "p2", "p3", "total"].map((k) => buckets[k]).filter((b) => b.power || b.current || b.voltage);
+      const html = `
+        <div class="sh-section-title">Электросеть (3 фазы)</div>
+        <div class="card sh-power-card">
+          <div class="sh-power-grid">
+            ${cols.map((b) => {
+              const p = fmtVal(b.power, b.isTotal ? 0 : 1, "Вт");
+              const c = fmtVal(b.current, 2, "A");
+              const v = fmtVal(b.voltage, 0, "В");
+              return `
+                <div class="sh-phase-box${b.isTotal ? " total" : ""}">
+                  <span class="sh-phase-hdr">${esc(b.label)}</span>
+                  <div class="sh-phase-main">${esc(p.v)}<span class="sh-phase-unit">${esc(p.u)}</span></div>
+                  <div class="sh-phase-sub">
+                    <span>${esc(c.v)}<span class="sh-phase-unit">${esc(c.u)}</span></span>
+                    <span>${esc(v.v)}<span class="sh-phase-unit">${esc(v.u)}</span></span>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      `;
+      return { html, usedIds: used };
+    }
+
     function fmtSensorState(e) {
       if (!e.available) return { val: "—", unit: "", alert: false };
       if (e.domain === "binary_sensor") {
@@ -2768,16 +2877,17 @@
             const ic = SH_ICONS[e.domain] || SH_ICONS.switch;
             const unavail = !e.available ? " unavailable" : "";
             const stTxt = STATE_RU[e.state] || e.state;
+            const dispName = friendlyShName(e.name);
             if (e.domain === "valve") {
               const cls = e.state === "closed" ? " valve-closed" : (e.state === "open" ? " valve-open" : "");
               return `
-                <div class="card sh-card${cls}${unavail}" data-sh-valve="${esc(e.entity_id)}" data-sh-state="${esc(e.state)}" data-sh-name="${esc(e.name)}">
+                <div class="card sh-card${cls}${unavail}" data-sh-valve="${esc(e.entity_id)}" data-sh-state="${esc(e.state)}" data-sh-name="${esc(dispName)}">
                   <div class="sh-card-top">
                     <div class="sh-icon">${ic}</div>
                     <span class="sh-pill">${esc(stTxt)}</span>
                   </div>
                   <div>
-                    <div class="sh-name">${esc(e.name)}</div>
+                    <div class="sh-name">${esc(dispName)}</div>
                     <div class="sh-meta">${esc(DOMAIN_RU.valve)} · с подтверждением</div>
                   </div>
                 </div>
@@ -2796,7 +2906,7 @@
                     <div class="sh-icon">${ic}</div>
                     <span class="sh-pill">${esc(stTxt)}${cur != null ? ` · ${cur.toFixed(1)}°` : ""}</span>
                   </div>
-                  <div class="sh-name">${esc(e.name)}</div>
+                  <div class="sh-name">${esc(dispName)}</div>
                   <div class="sh-climate-ctrl">
                     <span class="sh-temp-big">${tgt != null ? `${tgt.toFixed(1)}°` : "—"}</span>
                     <div class="sh-temp-btns">
@@ -2816,7 +2926,7 @@
                     <div class="sh-icon">${ic}</div>
                     <span class="sh-pill">${esc(stTxt)}${pos != null ? ` · ${pos}%` : ""}</span>
                   </div>
-                  <div class="sh-name">${esc(e.name)}</div>
+                  <div class="sh-name">${esc(dispName)}</div>
                   <div class="sh-cover-btns">
                     <button type="button" class="sh-cover-btn" data-cv-id="${esc(e.entity_id)}" data-cv-svc="open_cover">▲</button>
                     <button type="button" class="sh-cover-btn" data-cv-id="${esc(e.entity_id)}" data-cv-svc="stop_cover">■</button>
@@ -2834,7 +2944,7 @@
                   <span class="sh-pill">${esc(stTxt)}${bright}</span>
                 </div>
                 <div>
-                  <div class="sh-name">${esc(e.name)}</div>
+                  <div class="sh-name">${esc(dispName)}</div>
                   <div class="sh-meta">${esc(DOMAIN_RU[e.domain] || e.domain)}</div>
                 </div>
               </div>
@@ -2843,14 +2953,17 @@
         </div>
       ` : "";
 
-      const sensorsHtml = sensors.length ? `
-        <div class="sh-section-title">Датчики</div>
+      const phasePanel = buildPhasePanel(sensors);
+      const otherSensors = sensors.filter((e) => !phasePanel.usedIds.has(e.entity_id));
+      const sensorsHtml = otherSensors.length ? `
+        <div class="sh-section-title">Другие датчики</div>
         <div class="sh-sensors-grid">
-          ${sensors.map((e) => {
+          ${otherSensors.map((e) => {
             const f = fmtSensorState(e);
+            const dispName = friendlyShName(e.name);
             return `
               <div class="card sh-sensor${f.alert ? " alert" : ""}">
-                <span class="sh-sensor-name" title="${esc(e.name)}">${esc(e.name)}</span>
+                <span class="sh-sensor-name" title="${esc(e.name)}">${esc(dispName)}</span>
                 <span class="sh-sensor-val">${esc(f.val)}${f.unit ? `<span class="sh-sensor-unit">${esc(f.unit)}</span>` : ""}</span>
               </div>
             `;
@@ -2859,7 +2972,7 @@
       ` : "";
 
       body.innerHTML = entities.length
-        ? `<div class="sh-summary">${stats.join("")}</div>${controlsHtml}${sensorsHtml}`
+        ? `<div class="sh-summary">${stats.join("")}</div>${controlsHtml}${phasePanel.html}${sensorsHtml}`
         : `<div class="card sh-setup"><div class="sh-setup-title">Устройства не найдены</div><div class="s-sub">Проверьте, что интеграция Appartme добавлена в Home Assistant, или выберите устройства в Настройках.</div></div>`;
 
       // Bind actions
