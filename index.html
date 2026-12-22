@@ -1085,10 +1085,10 @@
     .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
     .s-ha-entities {
-      max-height: 290px;
+      max-height: 310px;
       overflow-y: auto;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
       gap: 7px;
       padding-right: 4px;
     }
@@ -3346,7 +3346,10 @@
       const marketsW = draftWidget("markets");
       const haW = draftWidget("homeassistant");
       haW.options.entities = Array.isArray(haW.options.entities) ? haW.options.entities : [];
-      const haSelectedSet = new Set(haW.options.entities);
+      const haIsAuto = haW.options.entities.length === 0;
+      const haAutoIds = (state.homeData?.entities || []).map((e) => e.entity_id);
+      const haEffectiveIds = haIsAuto ? haAutoIds : haW.options.entities;
+      const haSelectedSet = new Set(haEffectiveIds);
       const filteredHa = haDiscovered.filter((e) => {
         if (!haFilterText) return true;
         const q = haFilterText.toLowerCase();
@@ -3507,8 +3510,8 @@
             ${haSettingsStatus ? `<span class="s-sub">${esc(haSettingsStatus)}</span>` : ""}
           </div>
           <div class="s-row">
-            <span class="s-label">Выбрано объектов: <b>${haW.options.entities.length}</b> ${haW.options.entities.length === 0 ? "(автоподбор до 24 шт.)" : ""}</span>
-            ${haW.options.entities.length ? `<button type="button" class="s-mini-btn" id="s-ha-clear-ents">Сбросить выбор (авто)</button>` : ""}
+            <span class="s-label">Показано объектов: <b>${haEffectiveIds.length}</b> ${haIsAuto ? "(автоподбор — клик добавит/уберёт без сброса)" : "(ручной выбор)"}</span>
+            ${!haIsAuto ? `<button type="button" class="s-mini-btn" id="s-ha-clear-ents">Сбросить выбор (авто)</button>` : ""}
           </div>
           ${haDiscovered.length ? `
             <input class="s-input" id="s-ha-filter" type="text" value="${esc(haFilterText)}" placeholder="Фильтр устройств (свет, розетка, valve, temp)…" />
@@ -3771,6 +3774,10 @@
       body.querySelectorAll("[data-ha-eid]").forEach((card) => {
         card.addEventListener("click", () => {
           const eid = card.getAttribute("data-ha-eid");
+          // If currently in auto-select mode, seed with active auto-selected IDs first
+          if (!haW.options.entities.length && haAutoIds.length) {
+            haW.options.entities = [...haAutoIds];
+          }
           const list = haW.options.entities;
           const i = list.indexOf(eid);
           if (i >= 0) list.splice(i, 1);
