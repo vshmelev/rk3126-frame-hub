@@ -2490,6 +2490,7 @@
       if (!data || !data.daily || !data.hourly) return;
       const isoDay = data.daily.time[dayIdx];
       if (!isoDay) return;
+      const slots = [];
 
       if (dayIdx === 0) {
         const nowHourPrefix = getNowLocalParts().iso.slice(0, 13); // YYYY-MM-DDTHH
