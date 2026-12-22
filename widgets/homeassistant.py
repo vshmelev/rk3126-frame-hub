@@ -36,7 +36,10 @@ ALLOWED_SERVICES: dict[str, tuple[str, ...]] = {
     "valve": ("open_valve", "close_valve", "stop_valve", "toggle"),
     "cover": ("open_cover", "close_cover", "stop_cover"),
     "climate": ("set_temperature", "set_hvac_mode", "set_preset_mode", "set_fan_mode", "set_swing_mode"),
+    "script": ("turn_on",),
 }
+
+SCENARIO_ENTITY_IDS = ("script.away_mode", "script.home_mode")
 
 # Entities/classes worth prioritizing when user hasn't picked a custom list yet
 DOMAIN_ORDER = {
@@ -552,6 +555,7 @@ class HomeAssistantService:
             "summary": self._build_summary([]),
             "energy": None,
             "power_history": None,
+            "scenarios": [],
         }
 
         if not sec["token"]:
@@ -600,6 +604,18 @@ class HomeAssistantService:
         base["power_history"] = power_hist
         avg_w = (power_hist or {}).get("avg_w")
         base["energy"] = self._build_energy_stats(raw_states, opts, avg_w, summary.get("total_power_w"))
+        raw_by_id = {str(r.get("entity_id") or ""): r for r in raw_states}
+        scenarios: list[dict[str, str]] = []
+        for seid in SCENARIO_ENTITY_IDS:
+            r = raw_by_id.get(seid)
+            if r:
+                attrs = r.get("attributes") if isinstance(r.get("attributes"), dict) else {}
+                scenarios.append({
+                    "entity_id": seid,
+                    "name": str(attrs.get("friendly_name") or seid),
+                    "state": str(r.get("state") or "off"),
+                })
+        base["scenarios"] = scenarios
         return base
 
     def discover_entities(self) -> dict[str, Any]:
@@ -644,7 +660,7 @@ class HomeAssistantService:
         svc = str(service or "").strip()
         if svc not in allowed_svcs:
             raise ValueError(f"Команда '{svc}' не разрешена для '{domain}'")
-        if allowed_entities:
+        if allowed_entities and eid not in SCENARIO_ENTITY_IDS:
             allowed_set = {str(x).strip() for x in allowed_entities if str(x).strip()}
             if allowed_set and eid not in allowed_set:
                 raise ValueError("Объект не входит в список разрешённых")

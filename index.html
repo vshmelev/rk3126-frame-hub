@@ -1199,6 +1199,29 @@
       color: var(--text-primary);
     }
     .sh-subtab:active { transform: scale(0.96); }
+    .sh-ctrl-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      flex: 0 0 auto;
+    }
+    .sh-scenarios { display: inline-flex; gap: 7px; flex-wrap: wrap; }
+    .sh-scen-btn {
+      font: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--surface-border);
+      background: var(--surface);
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+    .sh-scen-btn.away { border-color: rgba(255, 190, 107, 0.42); color: var(--accent-warm); }
+    .sh-scen-btn.home { border-color: rgba(76, 217, 142, 0.42); color: var(--ok); }
+    .sh-scen-btn:active { transform: scale(0.96); }
 
     /* Compact summary bar at bottom of Smart Home Overview */
     .sh-sensors-bar {
@@ -3749,8 +3772,20 @@
       if (sum.valves_closed > 0) alertsRow.push(`<div class="card sh-stat alert"><span class="sh-stat-lbl">Вода</span><span class="sh-stat-val">ЗАКРЫТА</span></div>`);
       const summaryHtml = alertsRow.length ? `<div class="sh-summary">${alertsRow.join("")}</div>` : "";
 
+      const scenarios = Array.isArray(data.scenarios) ? data.scenarios : [];
+      const hasAway = scenarios.some((s) => s.entity_id === "script.away_mode");
+      const hasHome = scenarios.some((s) => s.entity_id === "script.home_mode");
+      const scenariosHtml = (hasAway || hasHome) ? `
+        <div class="sh-scenarios">
+          ${hasAway ? `<button type="button" class="sh-scen-btn away" data-sh-scen="script.away_mode">Ушёл</button>` : ""}
+          ${hasHome ? `<button type="button" class="sh-scen-btn home" data-sh-scen="script.home_mode">Вернулся</button>` : ""}
+        </div>
+      ` : "";
       const controlsHtml = controls.length ? `
-        <div class="sh-section-title">Управление</div>
+        <div class="sh-ctrl-hdr">
+          <div class="sh-section-title" style="padding:0 4px;">Управление</div>
+          ${scenariosHtml}
+        </div>
         <div class="sh-controls-grid">
           ${controls.map((e) => {
             const ic = SH_ICONS[e.domain] || SH_ICONS.switch;
@@ -3939,6 +3974,24 @@
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
           callHomeService(btn.getAttribute("data-cv-id"), btn.getAttribute("data-cv-svc"));
+        });
+      });
+      body.querySelectorAll("[data-sh-scen]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const eid = btn.getAttribute("data-sh-scen");
+          if (eid === "script.away_mode") {
+            openConfirm(
+              "Сценарий «Ушёл из дома»",
+              "Отопление → Эко, кондиционер AUX → Выкл, свет → Выкл, вода → Закрыть. Розетки остаются включёнными.",
+              () => callHomeService(eid, "turn_on")
+            );
+          } else {
+            openConfirm(
+              "Сценарий «Вернулся домой»",
+              "Вода → Открыть, отопление → Комфорт, свет → Вкл. Розетки и кондиционер не трогаем.",
+              () => callHomeService(eid, "turn_on")
+            );
+          }
         });
       });
     }
