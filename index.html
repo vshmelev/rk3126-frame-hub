@@ -3173,7 +3173,9 @@
     const STATE_RU = {
       on: "Вкл", off: "Выкл", open: "Открыт", closed: "Закрыт",
       opening: "Открывается", closing: "Закрывается",
-      heat: "Нагрев", cool: "Охлаждение", auto: "Авто", eco: "Эко", comfort: "Комфорт",
+      heat: "Нагрев", cool: "Охлажд.", dry: "Осуш.", fan_only: "Вент.",
+      auto: "Авто", eco: "Эко", comfort: "Комфорт",
+      low: "Мин", medium: "Сред", high: "Макс", turbo: "Турбо", silent: "Тихо",
       unavailable: "Недоступно", unknown: "—",
     };
     const ALERT_CLASSES = new Set(["smoke", "moisture", "gas", "carbon_monoxide", "problem", "safety"]);
@@ -3204,6 +3206,8 @@
         "Main module Heating": "Отопление",
         "Main module Lighting": "Свет",
         "Main module Sockets": "Розетки",
+        "air conditioner Air Conditioner": "Кондиционер",
+        "Air Conditioner": "Кондиционер",
       };
       if (map[s]) return map[s];
       return s
@@ -3764,7 +3768,8 @@
               const cur = a.current_temperature != null ? Number(a.current_temperature) : null;
               const step = Number(a.target_temp_step || 0.5);
               const modes = Array.isArray(a.preset_modes) && a.preset_modes.length ? { kind: "preset", list: a.preset_modes, active: a.preset_mode }
-                : (Array.isArray(a.hvac_modes) ? { kind: "hvac", list: a.hvac_modes.slice(0, 4), active: e.state } : null);
+                : (Array.isArray(a.hvac_modes) ? { kind: "hvac", list: a.hvac_modes.slice(0, 6), active: e.state } : null);
+              const fans = Array.isArray(a.fan_modes) && a.fan_modes.length ? a.fan_modes : null;
               return `
                 <div class="card sh-card static${e.state !== "off" && e.available ? " active" : ""}${unavail}" style="grid-column: span 1;">
                   <div class="sh-card-top">
@@ -3780,6 +3785,7 @@
                     </div>
                   </div>
                   ${modes ? `<div class="sh-modes">${modes.list.map((m) => `<button type="button" class="sh-mode-chip${modes.active === m ? " active" : ""}" data-cl-mode-id="${esc(e.entity_id)}" data-cl-mode-kind="${modes.kind}" data-cl-mode="${esc(m)}">${esc(STATE_RU[m] || m)}</button>`).join("")}</div>` : ""}
+                  ${fans && e.state !== "off" ? `<div class="sh-modes">${fans.map((f) => `<button type="button" class="sh-mode-chip${a.fan_mode === f ? " active" : ""}" data-cl-mode-id="${esc(e.entity_id)}" data-cl-mode-kind="fan" data-cl-mode="${esc(f)}">${esc(STATE_RU[f] || f)}</button>`).join("")}</div>` : ""}
                 </div>
               `;
             }
@@ -3914,8 +3920,8 @@
           e.stopPropagation();
           const kind = btn.getAttribute("data-cl-mode-kind");
           const m = btn.getAttribute("data-cl-mode");
-          const svc = kind === "preset" ? "set_preset_mode" : "set_hvac_mode";
-          const payload = kind === "preset" ? { preset_mode: m } : { hvac_mode: m };
+          const svc = kind === "preset" ? "set_preset_mode" : (kind === "fan" ? "set_fan_mode" : "set_hvac_mode");
+          const payload = kind === "preset" ? { preset_mode: m } : (kind === "fan" ? { fan_mode: m } : { hvac_mode: m });
           callHomeService(btn.getAttribute("data-cl-mode-id"), svc, payload);
         });
       });

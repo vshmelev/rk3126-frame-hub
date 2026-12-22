@@ -35,7 +35,7 @@ ALLOWED_SERVICES: dict[str, tuple[str, ...]] = {
     "fan": ("turn_on", "turn_off", "toggle"),
     "valve": ("open_valve", "close_valve", "stop_valve", "toggle"),
     "cover": ("open_cover", "close_cover", "stop_cover"),
-    "climate": ("set_temperature", "set_hvac_mode", "set_preset_mode"),
+    "climate": ("set_temperature", "set_hvac_mode", "set_preset_mode", "set_fan_mode", "set_swing_mode"),
 }
 
 # Entities/classes worth prioritizing when user hasn't picked a custom list yet
@@ -98,6 +98,10 @@ def _compact_attributes(domain: str, attrs: dict[str, Any]) -> dict[str, Any]:
             "hvac_action",
             "preset_mode",
             "preset_modes",
+            "fan_mode",
+            "fan_modes",
+            "swing_mode",
+            "swing_modes",
         ):
             if key in attrs and attrs[key] is not None:
                 out[key] = attrs[key]
@@ -656,6 +660,10 @@ class HomeAssistantService:
                 payload["hvac_mode"] = str(data["hvac_mode"]).strip()
             elif domain == "climate" and svc == "set_preset_mode" and data.get("preset_mode"):
                 payload["preset_mode"] = str(data["preset_mode"]).strip()
+            elif domain == "climate" and svc == "set_fan_mode" and data.get("fan_mode"):
+                payload["fan_mode"] = str(data["fan_mode"]).strip()
+            elif domain == "climate" and svc == "set_swing_mode" and data.get("swing_mode"):
+                payload["swing_mode"] = str(data["swing_mode"]).strip()
             elif domain == "light" and svc == "turn_on" and data.get("brightness_pct") is not None:
                 pct = max(1, min(100, int(data["brightness_pct"])))
                 payload["brightness_pct"] = pct
