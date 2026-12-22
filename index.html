@@ -1033,6 +1033,147 @@
       padding: 0 2px;
     }
 
+    .sh-subtabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 11px;
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+    }
+    .sh-subtab {
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .sh-subtab.active {
+      background: var(--accent-soft);
+      color: var(--text-primary);
+    }
+    .sh-subtab:active { transform: scale(0.96); }
+
+    /* Compact summary bar at bottom of Smart Home Overview */
+    .sh-sensors-bar {
+      padding: 10px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      flex: 0 0 auto;
+      min-height: auto;
+    }
+    .sh-sensors-bar:active { transform: scale(0.99); }
+    .sh-sb-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 14px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+    }
+    .sh-sb-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .sh-sb-item b { color: var(--text-primary); font-weight: 600; }
+    .sh-sb-item.warn b { color: var(--warn); }
+    .sh-sb-item.alert b { color: var(--down); }
+    .sh-sb-cta {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--accent);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Grouped Sensors Sub-tab */
+    .sh-group-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+      flex: 0 0 auto;
+    }
+    .sh-climate-card, .sh-sec-card, .sh-printer-card {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 0 0 auto;
+      min-height: auto;
+      font-variant-numeric: tabular-nums;
+    }
+    .sh-sec-card.alert {
+      border-color: rgba(255, 126, 117, 0.55);
+      background: linear-gradient(150deg, rgba(255, 126, 117, 0.14), var(--surface) 70%);
+    }
+    .sh-card-hdr-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sh-grp-name {
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sh-bat-pill {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.055);
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .sh-bat-pill.low {
+      background: rgba(255, 190, 107, 0.18);
+      color: var(--warn);
+    }
+    .sh-climate-vals {
+      display: flex;
+      align-items: baseline;
+      gap: 18px;
+    }
+    .sh-c-temp { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--text-primary); }
+    .sh-c-hum { font-size: 1.32rem; font-weight: 600; color: var(--accent); line-height: 1; }
+    .sh-sec-rows { display: flex; flex-direction: column; gap: 6px; }
+    .sh-sec-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+    .sh-sec-val { font-weight: 600; color: var(--text-primary); }
+    .sh-sec-val.ok { color: var(--ok); }
+    .sh-sec-val.alert { color: var(--down); }
+    .sh-sec-val.muted { color: var(--text-muted); }
+
+    .sh-ink-list { display: flex; flex-direction: column; gap: 8px; }
+    .sh-ink-row { display: flex; flex-direction: column; gap: 4px; }
+    .sh-ink-top { display: flex; justify-content: space-between; font-size: 0.84rem; color: var(--text-secondary); }
+    .sh-ink-top b { color: var(--text-primary); }
+    .sh-ink-bar { width: 100%; height: 7px; border-radius: 999px; background: var(--bar-bg); overflow: hidden; }
+    .sh-ink-fill { height: 100%; border-radius: inherit; background: var(--accent); }
+    .sh-ink-fill.black { background: #a8b4c8; }
+    .sh-ink-fill.color { background: linear-gradient(90deg, #38bdf8, #a855f7, #facc15); }
+    .sh-ink-fill.low { background: var(--warn); }
+    body[data-theme="night"] .sh-ink-fill.black,
+    body[data-theme="night"] .sh-ink-fill.color,
+    body[data-theme="night"] .sh-ink-fill.low { background: var(--accent); opacity: 0.65; }
+
     .sh-setup {
       padding: 24px 26px;
       display: flex;
@@ -1470,7 +1611,9 @@
       .sh-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sh-power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sh-energy-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sh-group-grid { grid-template-columns: 1fr; }
       .sh-sensors-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sh-sensors-bar { flex-direction: column; align-items: flex-start; gap: 8px; }
 
       /* Settings stacked */
       #page-settings { overflow-y: visible; padding-right: 0; }
@@ -1701,12 +1844,16 @@
 
       <!-- PAGE 6: SMART HOME (Home Assistant / Appartme) -->
       <section class="page" id="page-smarthome">
-        <div class="page-header">
+        <div class="page-header" style="align-items:center;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <h1 class="page-title">Умный дом</h1>
             <div class="badge" id="sh-badge"><span class="badge-dot"></span><span id="sh-badge-text">Проверка…</span></div>
           </div>
-          <div style="display:flex;align-items:center;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="sh-subtabs" id="sh-subtabs" style="display:none;">
+              <button type="button" class="sh-subtab active" data-sh-tab="overview">Обзор</button>
+              <button type="button" class="sh-subtab" data-sh-tab="sensors" id="sh-tab-sensors">Датчики</button>
+            </div>
             <span class="page-sub" id="sh-updated"></span>
             <button class="s-btn" type="button" id="sh-refresh" style="padding:6px 12px;font-size:0.8rem;">Обновить</button>
           </div>
@@ -1808,7 +1955,7 @@
       radarData: null,
       tasks: [], taskFilter: "all",
       marketsData: null,
-      homeData: null, homeTimer: null,
+      homeData: null, homeTimer: null, homeSubTab: "overview",
       shiftIdx: 0,
     };
 
@@ -2903,6 +3050,238 @@
       `;
     }
 
+    function groupOtherSensors(sensors) {
+      const climateMap = new Map();
+      const securityMap = new Map();
+      const printerMap = new Map();
+      const other = [];
+      const SEC_KEYS = new Set(["smoke", "tamper", "door", "window", "opening", "moisture", "gas", "carbon_monoxide", "problem", "safety", "motion"]);
+
+      const getBaseName = (name) => String(name || "")
+        .replace(/\s+(Temperature|Humidity|Battery|Smoke|Tamper|Door|Window|Motion|Moisture|Gas|black ink|tri[- ]color ink|cyan ink|magenta ink|yellow ink|ink)$/i, "")
+        .replace(/^Temperature Humidity Sensor\s*/i, "Датчик ")
+        .trim();
+
+      const getPrefix = (eid) => {
+        const clean = eid.replace(/^(sensor|binary_sensor)\./, "");
+        return clean.replace(/_(temperature|humidity|battery|smoke|tamper|door|window|motion|moisture|gas|carbon_monoxide|problem|safety|black_ink|tri_color_ink|cyan_ink|magenta_ink|yellow_ink|ink)$/, "");
+      };
+
+      // First pass: register known device prefixes by domain/suffix
+      const climatePrefixes = new Set();
+      const securityPrefixes = new Set();
+      const printerPrefixes = new Set();
+      for (const e of sensors) {
+        const eid = e.entity_id.toLowerCase();
+        const pref = getPrefix(eid);
+        if (e.domain === "binary_sensor" && (SEC_KEYS.has(e.device_class) || /smoke|door|window|tamper|moisture|leak|gas/.test(eid))) {
+          securityPrefixes.add(pref);
+        } else if (/_ink$/.test(eid) || /deskjet|printer|laserjet|officejet|epson|canon/.test(eid)) {
+          printerPrefixes.add(pref);
+        } else if (e.device_class === "temperature" || e.device_class === "humidity" || /_(temperature|humidity)$/.test(eid)) {
+          climatePrefixes.add(pref);
+        }
+      }
+
+      for (const e of sensors) {
+        const eid = e.entity_id.toLowerCase();
+        const pref = getPrefix(eid);
+        const niceLabel = getBaseName(e.friendly_name || e.name) || pref;
+        if (climatePrefixes.has(pref) && (e.device_class === "temperature" || e.device_class === "humidity" || e.device_class === "battery" || /_(temperature|humidity|battery)$/.test(eid))) {
+          if (!climateMap.has(pref)) climateMap.set(pref, { key: pref, label: niceLabel, temp: null, hum: null, bat: null });
+          const c = climateMap.get(pref);
+          if (e.device_class === "temperature" || /_temperature$/.test(eid)) c.temp = e;
+          else if (e.device_class === "humidity" || /_humidity$/.test(eid)) c.hum = e;
+          else if (e.device_class === "battery" || /_battery$/.test(eid)) c.bat = e;
+        } else if (securityPrefixes.has(pref) && (e.domain === "binary_sensor" || e.device_class === "battery" || /_battery$/.test(eid))) {
+          if (!securityMap.has(pref)) securityMap.set(pref, { key: pref, label: niceLabel, items: [], bat: null });
+          const s = securityMap.get(pref);
+          if (e.device_class === "battery" || /_battery$/.test(eid)) s.bat = e;
+          else s.items.push(e);
+        } else if (printerPrefixes.has(pref)) {
+          if (!printerMap.has(pref)) printerMap.set(pref, { key: pref, label: niceLabel, state: null, inks: [] });
+          const p = printerMap.get(pref);
+          if (/_ink$/.test(eid)) p.inks.push(e);
+          else p.state = e;
+        } else {
+          other.push(e);
+        }
+      }
+
+      return {
+        climate: Array.from(climateMap.values()),
+        security: Array.from(securityMap.values()),
+        printers: Array.from(printerMap.values()),
+        other,
+      };
+    }
+
+    function fmtBatPill(batEnt) {
+      if (!batEnt || !batEnt.available) return "";
+      const n = Number(batEnt.state);
+      if (!Number.isFinite(n)) return "";
+      const low = n > 0 && n <= 15;
+      return `<span class="sh-bat-pill${low ? " low" : ""}" title="Батарея${n === 0 ? " (возможен глюк Tuya)" : ""}">${low ? "⚠ " : ""}${Math.round(n)}%</span>`;
+    }
+
+    function buildSensorsSummaryBar(grouped, totalCount) {
+      if (!totalCount) return "";
+      const pills = [];
+      if (grouped.climate.length) {
+        const temps = grouped.climate.map((c) => Number(c.temp?.state)).filter((n) => Number.isFinite(n));
+        if (temps.length) {
+          const minT = Math.min(...temps), maxT = Math.max(...temps);
+          const tStr = minT === maxT ? `${minT.toFixed(1)}°` : `${minT.toFixed(1)}–${maxT.toFixed(1)}°`;
+          pills.push(`<span class="sh-sb-item">Климат: <b>${esc(tStr)}</b></span>`);
+        }
+      }
+      let anyAlert = false;
+      const lowBats = [];
+      for (const s of grouped.security) {
+        for (const it of s.items) {
+          const f = fmtSensorState(it);
+          if (f.alert) anyAlert = true;
+          if (it.device_class === "smoke" || it.device_class === "moisture" || it.device_class === "gas") {
+            const lbl = it.device_class === "smoke" ? "Дым" : (it.device_class === "moisture" ? "Вода" : "Газ");
+            pills.push(`<span class="sh-sb-item${f.alert ? " alert" : ""}">${lbl}: <b>${esc(f.val)}</b></span>`);
+          } else if (it.device_class === "door" || it.device_class === "window") {
+            pills.push(`<span class="sh-sb-item">Дверь: <b>${esc(f.val)}</b></span>`);
+          }
+        }
+        if (s.bat && s.bat.available) {
+          const b = Number(s.bat.state);
+          if (Number.isFinite(b) && b > 0 && b <= 15) lowBats.push(`${s.label.replace(/detector/i, "").trim() || s.label} ${Math.round(b)}%`);
+        }
+      }
+      for (const c of grouped.climate) {
+        if (c.bat && c.bat.available) {
+          const b = Number(c.bat.state);
+          if (Number.isFinite(b) && b > 0 && b <= 15) lowBats.push(`${c.label} ${Math.round(b)}%`);
+        }
+      }
+      if (lowBats.length) {
+        pills.push(`<span class="sh-sb-item warn">⚠ Батарея: <b>${esc(lowBats.slice(0, 2).join(", "))}</b></span>`);
+      }
+      if (grouped.printers.length && grouped.printers[0].inks.length) {
+        const inks = grouped.printers[0].inks
+          .filter((i) => i.available)
+          .map((i) => `${Math.round(Number(i.state))}%`);
+        if (inks.length) pills.push(`<span class="sh-sb-item">Чернила: <b>${esc(inks.join(" / "))}</b></span>`);
+      }
+      if (!pills.length) pills.push(`<span class="sh-sb-item">Дополнительные датчики: <b>${totalCount}</b></span>`);
+
+      return `
+        <div class="card sh-sensors-bar${anyAlert ? " alert" : ""}" id="sh-open-sensors" role="button" tabindex="0">
+          <div class="sh-sb-pills">${pills.join("")}</div>
+          <span class="sh-sb-cta">Все датчики (${totalCount}) →</span>
+        </div>
+      `;
+    }
+
+    function buildGroupedSensorsHtml(grouped) {
+      const blocks = [];
+      if (grouped.climate.length) {
+        blocks.push(`
+          <div class="sh-section-title">Климат</div>
+          <div class="sh-group-grid">
+            ${grouped.climate.map((c) => {
+              const tVal = c.temp && c.temp.available ? `${Number(c.temp.state).toFixed(1)}°` : "—";
+              const hVal = c.hum && c.hum.available ? `${Math.round(Number(c.hum.state))}%` : "—";
+              return `
+                <div class="card sh-climate-card">
+                  <div class="sh-card-hdr-row">
+                    <span class="sh-grp-name" title="${esc(c.label)}">${esc(c.label)}</span>
+                    ${fmtBatPill(c.bat)}
+                  </div>
+                  <div class="sh-climate-vals">
+                    <span class="sh-c-temp">${esc(tVal)}</span>
+                    <span class="sh-c-hum">${esc(hVal)}</span>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `);
+      }
+      if (grouped.security.length) {
+        blocks.push(`
+          <div class="sh-section-title">Безопасность</div>
+          <div class="sh-group-grid">
+            ${grouped.security.map((s) => {
+              const hasAlert = s.items.some((it) => fmtSensorState(it).alert);
+              return `
+                <div class="card sh-sec-card${hasAlert ? " alert" : ""}">
+                  <div class="sh-card-hdr-row">
+                    <span class="sh-grp-name">${esc(s.label)}</span>
+                    ${fmtBatPill(s.bat)}
+                  </div>
+                  <div class="sh-sec-rows">
+                    ${s.items.map((it) => {
+                      const f = fmtSensorState(it);
+                      const shortLbl = String(it.friendly_name || it.name).replace(new RegExp(`^${s.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*`, "i"), "").trim() || it.device_class || it.name;
+                      const valCls = f.alert ? "alert" : (!it.available ? "muted" : "ok");
+                      return `<div class="sh-sec-row"><span>${esc(shortLbl)}</span><span class="sh-sec-val ${valCls}">${esc(f.val)}</span></div>`;
+                    }).join("")}
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `);
+      }
+      if (grouped.printers.length) {
+        blocks.push(`
+          <div class="sh-section-title">Принтер</div>
+          <div class="sh-group-grid">
+            ${grouped.printers.map((p) => {
+              const st = p.state ? (STATE_RU[p.state.state] || p.state.state) : "—";
+              return `
+                <div class="card sh-printer-card">
+                  <div class="sh-card-hdr-row">
+                    <span class="sh-grp-name">${esc(p.label)}</span>
+                    <span class="sh-pill">${esc(st)}</span>
+                  </div>
+                  <div class="sh-ink-list">
+                    ${p.inks.map((ink) => {
+                      const pct = ink.available ? Math.max(0, Math.min(100, Number(ink.state) || 0)) : 0;
+                      const isBlack = /black/i.test(ink.entity_id);
+                      const isLow = ink.available && pct <= 20;
+                      const lbl = isBlack ? "Чёрный" : (/tri.?color/i.test(ink.entity_id) ? "Цветной" : ink.name);
+                      const fillCls = isLow ? "low" : (isBlack ? "black" : "color");
+                      return `
+                        <div class="sh-ink-row">
+                          <div class="sh-ink-top"><span>${esc(lbl)}</span><b>${ink.available ? `${Math.round(pct)}%` : "—"}</b></div>
+                          <div class="sh-ink-bar"><div class="sh-ink-fill ${fillCls}" style="width:${pct}%;"></div></div>
+                        </div>
+                      `;
+                    }).join("")}
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `);
+      }
+      if (grouped.other.length) {
+        blocks.push(`
+          <div class="sh-section-title">Прочее</div>
+          <div class="sh-sensors-grid">
+            ${grouped.other.map((e) => {
+              const f = fmtSensorState(e);
+              const dispName = friendlyShName(e.name);
+              return `
+                <div class="card sh-sensor${f.alert ? " alert" : ""}">
+                  <span class="sh-sensor-name" title="${esc(e.name)}">${esc(dispName)}</span>
+                  <span class="sh-sensor-val">${esc(f.val)}${f.unit ? `<span class="sh-sensor-unit">${esc(f.unit)}</span>` : ""}</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `);
+      }
+      return blocks.join("") || `<div class="card sh-setup"><div class="s-sub">Дополнительные датчики не выбраны.</div></div>`;
+    }
+
     function fmtSensorState(e) {
       if (!e.available) return { val: "—", unit: "", alert: false };
       if (e.domain === "binary_sensor") {
@@ -3105,25 +3484,37 @@
       const phasePanel = buildPhasePanel(sensors);
       const energyPanel = buildEnergyPanel(data.energy, data.power_history);
       const otherSensors = sensors.filter((e) => !phasePanel.usedIds.has(e.entity_id));
-      const sensorsHtml = otherSensors.length ? `
-        <div class="sh-section-title">Другие датчики</div>
-        <div class="sh-sensors-grid">
-          ${otherSensors.map((e) => {
-            const f = fmtSensorState(e);
-            const dispName = friendlyShName(e.name);
-            return `
-              <div class="card sh-sensor${f.alert ? " alert" : ""}">
-                <span class="sh-sensor-name" title="${esc(e.name)}">${esc(dispName)}</span>
-                <span class="sh-sensor-val">${esc(f.val)}${f.unit ? `<span class="sh-sensor-unit">${esc(f.unit)}</span>` : ""}</span>
-              </div>
-            `;
-          }).join("")}
-        </div>
-      ` : "";
+      const groupedSensors = groupOtherSensors(otherSensors);
+      const groupCount = groupedSensors.climate.length + groupedSensors.security.length + groupedSensors.printers.length + groupedSensors.other.length;
 
-      body.innerHTML = entities.length
-        ? `${summaryHtml}${controlsHtml}${phasePanel.html}${energyPanel}${sensorsHtml}`
-        : `<div class="card sh-setup"><div class="sh-setup-title">Устройства не найдены</div><div class="s-sub">Проверьте, что интеграция Appartme добавлена в Home Assistant, или выберите устройства в Настройках.</div></div>`;
+      // Show sub-tabs only when there are extra sensors beyond the main 3-phase module
+      const subTabsEl = $("sh-subtabs");
+      if (otherSensors.length) {
+        subTabsEl.style.display = "inline-flex";
+        $("sh-tab-sensors").textContent = `Датчики (${otherSensors.length})`;
+        subTabsEl.querySelectorAll(".sh-subtab").forEach((b) => {
+          b.classList.toggle("active", b.getAttribute("data-sh-tab") === state.homeSubTab);
+        });
+      } else {
+        subTabsEl.style.display = "none";
+        state.homeSubTab = "overview";
+      }
+
+      if (!entities.length) {
+        body.innerHTML = `<div class="card sh-setup"><div class="sh-setup-title">Устройства не найдены</div><div class="s-sub">Проверьте, что интеграция Appartme добавлена в Home Assistant, или выберите устройства в Настройках.</div></div>`;
+      } else if (state.homeSubTab === "sensors") {
+        body.innerHTML = buildGroupedSensorsHtml(groupedSensors);
+      } else {
+        const barHtml = buildSensorsSummaryBar(groupedSensors, otherSensors.length);
+        body.innerHTML = `${summaryHtml}${controlsHtml}${phasePanel.html}${energyPanel}${barHtml}`;
+        const openBtn = $("sh-open-sensors");
+        if (openBtn) {
+          openBtn.addEventListener("click", () => {
+            state.homeSubTab = "sensors";
+            renderSmartHome();
+          });
+        }
+      }
 
       // Bind actions
       body.querySelectorAll("[data-sh-toggle]").forEach((el) => {
@@ -3190,6 +3581,12 @@
     }
 
     $("sh-refresh").addEventListener("click", () => fetchHome(true));
+    $("sh-subtabs").querySelectorAll(".sh-subtab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.homeSubTab = btn.getAttribute("data-sh-tab") || "overview";
+        renderSmartHome();
+      });
+    });
 
     async function fetchHome(force = false) {
       try {
