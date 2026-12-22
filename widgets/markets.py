@@ -96,8 +96,7 @@ class MarketsService:
     def _fetch_chart_item(
         self,
         entry: dict[str, Any],
-        chart_range: str = "5d",
-        change_base: str = "open",
+        chart_range: str = "1d",
     ) -> dict[str, Any] | None:
         sym = entry["symbol"]
         if not sym:
@@ -119,53 +118,33 @@ class MarketsService:
         timestamps = res.get("timestamp") or []
         quotes = ((res.get("indicators") or {}).get("quote") or [{}])[0]
         raw_closes = quotes.get("close") or []
-        raw_opens = quotes.get("open") or []
         points: list[tuple[int, float]] = [
             (int(ts), float(c))
             for ts, c in zip(timestamps, raw_closes)
             if ts is not None and c is not None
         ]
         closes = [round(c, 4) for _, c in points]
-        opens = [float(o) for o in raw_opens if o is not None]
 
-        mkt_ts = meta.get("regularMarketTime")
-        mkt_dt = datetime.fromtimestamp(int(mkt_ts), tz=timezone.utc).date() if mkt_ts else None
-
-        # Previous session close (never accidentally fall back to 5d/1mo chartPreviousClose for daily change)
-        prev_close: float | None = float(meta["previousClose"]) if meta.get("previousClose") else None
-        if prev_close is None and points:
-            if chart_range == "1d":
-                prev_close = float(meta["chartPreviousClose"]) if meta.get("chartPreviousClose") else None
-            else:
-                if mkt_dt is not None:
-                    prior = [c for ts, c in points if datetime.fromtimestamp(ts, tz=timezone.utc).date() < mkt_dt]
-                    if prior:
-                        prev_close = prior[-1]
-                if prev_close is None and len(points) >= 2:
-                    prev_close = points[-2][1]
-
-        # Current session open
-        session_open: float | None = opens[-1] if opens else None
-        if chart_range == "1d" and opens:
-            session_open = opens[0]
-
-        # Full chart range baseline
-        range_base: float | None = float(meta["chartPreviousClose"]) if meta.get("chartPreviousClose") else (closes[0] if closes else None)
-
-        if change_base == "range":
-            ref_price = range_base
-        elif change_base == "prev_close":
-            ref_price = prev_close if prev_close is not None else session_open
-        else:  # "open" (default)
-            ref_price = session_open if (session_open and session_open > 0) else prev_close
+        # Unified period baseline (Apple Stocks / Google Finance standard):
+        # - For "1d": previousClose (or chartPreviousClose, which IS prev close for range=1d)
+        # - For "5d"/"1mo"/"3mo"/"1y": chartPreviousClose (start of that exact period)
+        if chart_range == "1d":
+            ref_price = meta.get("previousClose") or meta.get("chartPreviousClose")
+        else:
+            ref_price = meta.get("chartPreviousClose") or (closes[0] if closes else None)
 
         change_pct: float | None = None
         if ref_price and float(ref_price) != 0.0:
             change_pct = ((price_f - float(ref_price)) / float(ref_price)) * 100.0
 
-        spark = closes[-24:] if chart_range in ("1d", "1mo", "3mo", "1y") else closes[-8:]
+        # Sparkline matches the exact selected period
+        max_pts = 32 if chart_range == "1d" else 24
+        spark = closes
+        if len(spark) > max_pts:
+            step = len(spark) / max_pts
+            spark = [spark[int(i * step)] for i in range(max_pts - 1)] + [spark[-1]]
         if not spark or abs(spark[-1] - price_f) > 1e-6:
-            spark = (spark + [round(price_f, 4)])[-(25 if chart_range != "5d" else 9):]
+            spark = (spark + [round(price_f, 4)])[-(max_pts + 1):]
 
         currency = entry["currency"] if entry["currency"] is not None else (meta.get("currency") or "")
         return {
@@ -176,6 +155,7 @@ class MarketsService:
             "currency": currency,
             "decimals": entry["decimals"],
             "change_pct": round(change_pct, 2) if change_pct is not None else None,
+            "ref_price": round(float(ref_price), 4) if ref_price else None,
             "sparkline": spark,
             "market_state": meta.get("marketState") or "",
             "ok": True,
@@ -216,8 +196,7 @@ class MarketsService:
         self,
         region: str = "US",
         count: int = 5,
-        chart_range: str = "5d",
-        change_base: str = "open",
+        chart_range: str = "1d",
     ) -> list[dict[str, Any]]:
         count = max(1, min(int(count), 8))
         url = f"https://query1.finance.yahoo.com/v1/finance/trending/{urllib.parse.quote(region, safe='')}?count={count}"
@@ -232,7 +211,7 @@ class MarketsService:
             if not sym:
                 continue
             try:
-                it = self._fetch_chart_item({"symbol": sym, "label": sym, "decimals": None, "currency": None}, chart_range, change_base)
+                it = self._fetch_chart_item({"symbol": sym, "label": sym, "decimals": None, "currency": None}, chart_range)
                 if it is not None:
                     items.append(it)
             except Exception:
@@ -257,12 +236,11 @@ class MarketsService:
         options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         opts = options if isinstance(options, dict) else {"symbols": symbols or [], "range": chart_range}
-        chart_range = str(opts.get("range") or chart_range or "5d")
-        change_base = str(opts.get("change_base") or "open")
-        if change_base not in ("open", "prev_close", "range"):
-            change_base = "open"
+        chart_range = str(opts.get("range") or chart_range or "1d")
+        if chart_range not in ("1d", "5d", "1mo", "3mo", "1y"):
+            chart_range = "1d"
         pages_cfg = self._normalize_pages(opts)
-        sig = json.dumps({"pages": pages_cfg, "range": chart_range, "change_base": change_base}, sort_keys=True, ensure_ascii=False)
+        sig = json.dumps({"pages": pages_cfg, "range": chart_range}, sort_keys=True, ensure_ascii=False)
 
         with self.lock:
             now = time.time()
@@ -300,7 +278,7 @@ class MarketsService:
                     elif ptype == "trending":
                         region = str(p_cfg.get("region") or "US")
                         count = int(p_cfg.get("count", 5))
-                        items = self._fetch_trending_items(region=region, count=count, chart_range=chart_range, change_base=change_base)
+                        items = self._fetch_trending_items(region=region, count=count, chart_range=chart_range)
                         page_live = bool(items)
                     else:
                         prev_map = {
@@ -313,7 +291,7 @@ class MarketsService:
                             if not entry["symbol"]:
                                 continue
                             try:
-                                fetched = self._fetch_chart_item(entry, chart_range=chart_range, change_base=change_base)
+                                fetched = self._fetch_chart_item(entry, chart_range=chart_range)
                                 if fetched is not None:
                                     items.append(fetched)
                                     page_live = True
@@ -361,7 +339,6 @@ class MarketsService:
                 "items": first_items,  # backwards compatibility
                 "provider": "yahoo",
                 "range": chart_range,
-                "change_base": change_base,
                 "updated_at": int(now),
                 "stale": bool(any_error and not any_live),
             }

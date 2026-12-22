@@ -76,8 +76,7 @@
       "options": {
         "refresh_min": 10,
         "highlight_pct": 2.5,
-        "range": "5d",
-        "change_base": "open",
+        "range": "1d",
         "sparkline": true,
         "home_page_id": "core",
         "pages": [

@@ -3073,11 +3073,16 @@
       return Number(item.price).toLocaleString("ru-RU", { minimumFractionDigits: dec, maximumFractionDigits: dec });
     };
 
-    const buildSparkSvg = (vals, colorVar, w = 64, h = 22) => {
+    const buildSparkSvg = (vals, colorVar, w = 64, h = 22, refPrice = null) => {
       if (!Array.isArray(vals) || vals.length < 2) return "";
-      const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1, pad = 2;
-      const pts = vals.map((v, i) => `${(pad + (i / (vals.length - 1)) * (w - pad * 2)).toFixed(1)},${(h - pad - ((v - min) / span) * (h - pad * 2)).toFixed(1)}`).join(" ");
-      return `<svg class="market-spark" style="width:${w}px;height:${h}px;" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${colorVar}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/></svg>`;
+      const all = refPrice != null ? vals.concat([refPrice]) : vals;
+      const min = Math.min(...all), max = Math.max(...all), span = max - min || 1, pad = 2;
+      const yOf = (v) => h - pad - ((v - min) / span) * (h - pad * 2);
+      const pts = vals.map((v, i) => `${(pad + (i / (vals.length - 1)) * (w - pad * 2)).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+      const refLine = refPrice != null
+        ? `<line x1="${pad}" y1="${yOf(refPrice).toFixed(1)}" x2="${w - pad}" y2="${yOf(refPrice).toFixed(1)}" stroke="var(--text-muted)" stroke-width="0.9" stroke-dasharray="2 2" opacity="0.45"/>`
+        : "";
+      return `<svg class="market-spark" style="width:${w}px;height:${h}px;" viewBox="0 0 ${w} ${h}" aria-hidden="true">${refLine}<polyline points="${pts}" fill="none" stroke="${colorVar}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/></svg>`;
     };
 
     function renderMarkets() {
@@ -3108,20 +3113,20 @@
             </div>
             <div class="market-row-bottom">
               <div class="market-price-wrap"><span class="market-price">${esc(formatPrice(item))}</span>${item.currency ? `<span class="market-cur">${esc(item.currency)}</span>` : ""}</div>
-              ${buildSparkSvg(item.sparkline, col, 58, 20)}
+              ${buildSparkSvg(item.sparkline, col, 58, 20, item.ref_price)}
             </div>
           </div>
         `;
       }).join("");
 
       // Full 2x2 markets page
-      const RANGE_LABELS = { "1d": "1д", "5d": "5д", "1mo": "1м", "3mo": "3м", "1y": "1г" };
-      const BASE_LABELS = { open: "с откр.", prev_close: "пред. закр.", range: "за период" };
-      const rKey = data.range || mOpts.range || "5d";
-      const bKey = data.change_base || mOpts.change_base || "open";
-      const grpBadge = `${RANGE_LABELS[rKey] || rKey} · ${BASE_LABELS[bKey] || bKey}`;
+      const RANGE_LABELS = { "1d": "1 день", "5d": "5 дней", "1mo": "1 месяц", "3mo": "3 месяца", "1y": "1 год" };
+      const RANGE_SHORT = { "1d": "1Д", "5d": "5Д", "1mo": "1М", "3mo": "3М", "1y": "1Г" };
+      const rKey = data.range || mOpts.range || "1d";
+      const grpBadge = RANGE_SHORT[rKey] || rKey;
+      const periodDesc = rKey === "1d" ? "за день (от пред. закр.)" : `за ${RANGE_LABELS[rKey] || rKey}`;
       const tsStr = data.updated_at ? hmFmt.format(new Date(data.updated_at * 1000)) : "--:--";
-      $("mp-updated").textContent = data.stale ? `Офлайн · данные от ${tsStr}` : `Обновлено в ${tsStr} · % ${BASE_LABELS[bKey] || bKey} · подсветка от ±${hotPct}%`;
+      $("mp-updated").textContent = data.stale ? `Офлайн · данные от ${tsStr}` : `Обновлено в ${tsStr} · ${periodDesc} · подсветка от ±${hotPct}%`;
       $("mp-grid").innerHTML = pages.slice(0, 4).map((p) => `
         <div class="card mkt-group-card">
           <div class="card-header">
@@ -3142,7 +3147,7 @@
                     ${item.subtitle ? `<span class="mkt-sub">${esc(item.subtitle)}</span>` : ""}
                   </div>
                   <div class="mkt-price-col"><span class="mkt-price">${esc(formatPrice(item))}</span>${item.currency ? `<span class="mkt-cur">${esc(item.currency)}</span>` : ""}</div>
-                  <div class="mkt-spark-slot">${buildSparkSvg(item.sparkline, col, 68, 22)}</div>
+                  <div class="mkt-spark-slot">${buildSparkSvg(item.sparkline, col, 68, 22, item.ref_price)}</div>
                   <div class="mkt-chg-col"><span class="market-chg ${cls}">${hasChg ? `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%` : "—"}</span></div>
                 </div>
               `;
@@ -4006,7 +4011,7 @@
           ensureWidget("radar", "radar", { range_km: 110, refresh_ms: 2000 }),
           ensureWidget("weather", "weather", { days: 7, refresh_min: 10, world_weather: [] }),
           ensureWidget("tasks", "tasks", { provider: "local", refresh_ms: 4000, home_limit: 4 }),
-          ensureWidget("markets", "markets", { refresh_min: 10, highlight_pct: 2.5, range: "5d", change_base: "open", sparkline: true, home_page_id: "core", pages: [] }),
+          ensureWidget("markets", "markets", { refresh_min: 10, highlight_pct: 2.5, range: "1d", sparkline: true, home_page_id: "core", pages: [] }),
           ensureWidget("homeassistant", "homeassistant", { refresh_sec: 15, tariff_pln_kwh: 0.97, fixed_monthly_pln: 32.0, entities: [], labels: {} }),
         ],
       };
@@ -4297,17 +4302,10 @@
           <div class="s-row">
             <div class="s-title">Финансы (4 группы)</div>
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-              <label class="s-label">% изменение
-                <select class="s-select" id="s-mkt-base">
-                  <option value="open"${(marketsW.options.change_base || "open") === "open" ? " selected" : ""}>С открытия сессии</option>
-                  <option value="prev_close"${marketsW.options.change_base === "prev_close" ? " selected" : ""}>От пред. закрытия</option>
-                  <option value="range"${marketsW.options.change_base === "range" ? " selected" : ""}>За весь период</option>
-                </select>
-              </label>
-              <label class="s-label">График
+              <label class="s-label">Период (график и %)
                 <select class="s-select" id="s-mkt-range">
-                  <option value="1d"${marketsW.options.range === "1d" ? " selected" : ""}>1 день</option>
-                  <option value="5d"${(marketsW.options.range || "5d") === "5d" ? " selected" : ""}>5 дней</option>
+                  <option value="1d"${(marketsW.options.range || "1d") === "1d" ? " selected" : ""}>1 день (от пред. закр.)</option>
+                  <option value="5d"${marketsW.options.range === "5d" ? " selected" : ""}>5 дней</option>
                   <option value="1mo"${marketsW.options.range === "1mo" ? " selected" : ""}>1 месяц</option>
                   <option value="3mo"${marketsW.options.range === "3mo" ? " selected" : ""}>3 месяца</option>
                   <option value="1y"${marketsW.options.range === "1y" ? " selected" : ""}>1 год</option>
@@ -4569,7 +4567,6 @@
       });
 
       // Markets bindings
-      $("s-mkt-base").addEventListener("change", (e) => { marketsW.options.change_base = e.target.value; markDirty(); });
       $("s-mkt-range").addEventListener("change", (e) => { marketsW.options.range = e.target.value; markDirty(); });
       $("s-mkt-hot").addEventListener("input", (e) => { marketsW.options.highlight_pct = parseFloat(e.target.value) || 2.5; markDirty(); });
       $("s-mkt-home").addEventListener("change", (e) => { marketsW.options.home_page_id = e.target.value; markDirty(); });

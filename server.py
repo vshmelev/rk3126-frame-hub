@@ -318,12 +318,9 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
             if home_page_id not in page_ids and page_ids:
                 home_page_id = page_ids[0]
 
-            chart_range = str(opts.get("range") or "5d").strip()
+            chart_range = str(opts.get("range") or "1d").strip()
             if chart_range not in ("1d", "5d", "1mo", "3mo", "1y"):
-                chart_range = "5d"
-            change_base = str(opts.get("change_base") or "open").strip()
-            if change_base not in ("open", "prev_close", "range"):
-                change_base = "open"
+                chart_range = "1d"
 
             widgets.append({
                 "id": wid,
@@ -333,7 +330,6 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
                     "refresh_min": _clamp_int(opts.get("refresh_min", 10), 5, 60, 10),
                     "highlight_pct": round(_clamp_float(opts.get("highlight_pct", 2.5), 0.1, 50.0, 2.5), 2),
                     "range": chart_range,
-                    "change_base": change_base,
                     "sparkline": bool(opts.get("sparkline", True)),
                     "home_page_id": home_page_id,
                     "pages": m_pages,
@@ -531,7 +527,7 @@ class HubHandler(BaseHTTPRequestHandler):
     def _build_markets_response(self, widget: dict[str, Any] | None) -> dict[str, Any]:
         opts = (widget or {}).get("options") or {}
         ttl_min = float(opts.get("refresh_min", 10))
-        chart_range = str(opts.get("range", "5d"))
+        chart_range = str(opts.get("range", "1d"))
         return MARKETS_SERVICE.get_quotes(
             ttl_seconds=int(ttl_min * 60),
             chart_range=chart_range,
