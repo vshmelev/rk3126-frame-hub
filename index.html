@@ -657,8 +657,15 @@
     }
     .rl-item { display: inline-flex; align-items: center; gap: 5px; }
     .rl-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-    .ac-cs-wrap { display: flex; flex-direction: column; gap: 1px; line-height: 1.18; min-width: 0; }
-    .ac-sub { font-size: 0.7rem; color: var(--text-muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+    .ac-cs-wrap { display: flex; flex-direction: column; gap: 2px; line-height: 1.18; min-width: 0; }
+    .ac-sub-row { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 260px; }
+    .ac-route {
+      flex-shrink: 0; font-size: 0.7rem; font-weight: 700; color: var(--accent);
+      background: rgba(108, 180, 255, 0.13); padding: 0 5px; border-radius: 5px;
+      letter-spacing: 0.02em; white-space: nowrap;
+    }
+    body[data-theme="night"] .ac-route { color: var(--radar-plane-near); background: rgba(168, 153, 134, 0.16); }
+    .ac-sub { font-size: 0.7rem; color: var(--text-muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     .ac-air { font-size: 0.72rem; color: var(--text-secondary); font-weight: 500; margin-left: 6px; }
     .ac-mil {
       display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px;
@@ -703,7 +710,7 @@
       .rstat-val { font-size: 1.25rem; }
       .aircraft-table-card { padding: 10px 12px; }
       .ac-table th, .ac-table td { padding: 7px 5px; font-size: 0.82rem; }
-      .ac-sub { max-width: 185px; }
+      .ac-sub-row { max-width: 235px; }
       .ac-table .col-track { display: none; }
     }
 
@@ -1844,7 +1851,7 @@
       .ac-table-wrap { overflow-x: auto; max-width: 100%; }
       .ac-table { min-width: 0; width: 100%; }
       .ac-table th, .ac-table td { padding: 7px 4px; font-size: 0.8rem; }
-      .ac-sub { max-width: 145px; }
+      .ac-sub-row { max-width: 155px; }
       .ac-table .col-track, .ac-table .col-rssi, .ac-nav { display: none; }
 
       /* Weather stacked */
@@ -3150,7 +3157,7 @@
         if (modelTxt) subParts.push(modelTxt);
         if (hasCs && ac.reg) subParts.push(ac.reg);
         else if (!hasCs && ac.reg && ac.hex) subParts.push(`ICAO ${String(ac.hex).toUpperCase()}`);
-        if (ac.route) subParts.push(ac.route);
+        const routeChip = ac.route ? `<span class="ac-route">${esc(ac.route)}</span>` : "";
         const showNavAlt = ac.nav_alt_m != null && ac.alt_m != null && Math.abs(ac.nav_alt_m - ac.alt_m) >= 300;
         const navHtml = showNavAlt
           ? `<span class="ac-nav">${ac.nav_alt_m > ac.alt_m ? "↗" : "↘"}${ac.nav_alt_m.toLocaleString("ru-RU")}</span>`
@@ -3170,7 +3177,7 @@
             <td>
               <div class="ac-cs-wrap">
                 <span><span class="rl-dot" style="background:${(ac.military || isEmerg) && !isNight ? '#ff7e75' : altCol};margin-right:6px;vertical-align:middle;"></span>${esc(mainId)}${ac.airline ? `<span class="ac-air">${esc(ac.airline)}</span>` : ""}${ac.military ? `<span class="ac-mil">MIL</span>` : ""}${isEmerg ? `<span class="ac-mil">SQ ${esc(ac.squawk)} · ${esc(ac.emergency_label)}</span>` : ""}</span>
-                ${subParts.length ? `<span class="ac-sub">${esc(subParts.join(" · "))}</span>` : ""}
+                ${(routeChip || subParts.length) ? `<div class="ac-sub-row">${routeChip}${subParts.length ? `<span class="ac-sub">${esc(subParts.join(" · "))}</span>` : ""}</div>` : ""}
               </div>
             </td>
             <td class="ac-right">${ac.distance_km.toFixed(0)}</td>
