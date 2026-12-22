@@ -2894,6 +2894,9 @@
       $("rf-r1").textContent = `${Math.round(maxKm * 0.27)} км`;
       $("rf-r2").textContent = `${Math.round(maxKm * 0.55)} км`;
       $("rf-r3").textContent = `${Math.round(maxKm * 0.91)} км`;
+      const list = data.aircraft || [];
+      const nearest = data.nearest || null;
+      const st = data.stats || {};
       $("rf-range-lbl").textContent = isLive && st.msgs_per_sec != null
         ? `до ${Math.round(maxKm)} км · ${st.msgs_per_sec} msg/s`
         : `до ${Math.round(maxKm)} км`;
@@ -2912,10 +2915,6 @@
           tarLink.style.display = "none";
         }
       }
-
-      const list = data.aircraft || [];
-      const nearest = data.nearest || null;
-      const st = data.stats || {};
 
       $("hrm-count").textContent = String(st.in_range ?? list.length);
       $("hrm-maxkm").textContent = isLive && st.max_range_km ? `${Math.round(st.max_range_km)}` : "—";
