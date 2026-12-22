@@ -16,6 +16,18 @@
   ],
   "widgets": [
     {
+      "id": "clock",
+      "type": "clock",
+      "enabled": true,
+      "options": {
+        "world_clocks": [
+          { "label": "Нью-Йорк", "timezone": "America/New_York" },
+          { "label": "Лос-Анджелес", "timezone": "America/Los_Angeles" },
+          { "label": "Минск", "timezone": "Europe/Minsk" }
+        ]
+      }
+    },
+    {
       "id": "radar",
       "type": "radar",
       "enabled": true,

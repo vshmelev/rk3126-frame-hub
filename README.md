@@ -20,6 +20,7 @@ The `Auto / Day / Night` toggle sits at the bottom of the left rail. Live mini-b
 
 Configured via `data/config.json` (copied from `config.example.json` if absent):
 
+- **`clock`** (optional `world_clocks` inside `widgets[]`) — up to **3 world clock cities** shown inside the Home clock card with live hour offset (e.g., New York, Los Angeles, Minsk). Automatically handles DST via IANA timezone names; hidden if omitted.
 - **`radar`** — local ADS-B SVG radar with heading vectors and smooth keyed plane interpolation. Automatically detects `aircraft.json` from `dump1090`, `readsb`, or `fr24feed`, and falls back to animated demo flights until an SDR antenna is connected.
 - **`weather`** — Open-Meteo current conditions, sunrise/sunset, precipitation probability, daily min/max range bar, humidity, wind, and 5-day forecast with `localStorage` caching and offline status.
 - **`tasks`** — touch-friendly daily tasks on the frame (`/`) plus a mobile PWA task manager (`/tasks`) with priority (`!`), optional deadlines (`due_at`: date or date+time), quick presets, delete, and clear completed. Tasks that are overdue or due within **15 minutes** are highlighted, sorted to the top, and trigger an actionable banner on the frame (`Done` / `+1 h` snooze, muted in night mode). Persisted in `data/tasks.json`; previous days' completed tasks are automatically pruned. Isolated behind `/api/tasks` so external providers (Google Tasks, Todoist) can be plugged in later.

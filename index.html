@@ -294,11 +294,11 @@
     }
 
     .home-clock-card {
-      padding: 24px 28px;
+      padding: 18px 24px 16px;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 8px;
+      gap: 6px;
     }
     .clock {
       display: flex;
@@ -312,13 +312,58 @@
     .clock-seconds { font-size: clamp(1.8rem, 4vmin, 2.5rem); font-weight: 400; color: var(--text-secondary); margin-left: 10px; }
     .date { font-size: clamp(1.15rem, 2.7vmin, 1.6rem); font-weight: 500; color: var(--text-secondary); }
     .home-status-line {
-      margin-top: 8px;
+      margin-top: 4px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       color: var(--text-muted);
       font-variant-numeric: tabular-nums;
+    }
+
+    .world-clocks {
+      margin-top: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--divider);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .world-clocks:empty { display: none; }
+    .wc-item {
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .wc-city {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .wc-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .wc-time {
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.1;
+    }
+    .wc-diff {
+      font-size: 0.66rem;
+      color: var(--text-muted);
+      white-space: nowrap;
     }
 
     .home-weather-group {
@@ -900,6 +945,7 @@
           <div class="card home-clock-card">
             <div class="clock"><span id="hm">--:--</span><span class="clock-seconds" id="sec">--</span></div>
             <div class="date" id="date">Загрузка даты…</div>
+            <div class="world-clocks" id="world-clocks" aria-label="Мировое время"></div>
             <div class="home-status-line">
               <span id="home-weather-status"><span class="status-dot"></span>Погода…</span>
               <span id="mode-hint">Ночной режим: 22:30–07:00</span>
@@ -1277,6 +1323,70 @@
         : `Режим: ${meta.label.toLowerCase()}`;
     }
 
+    let worldClockFormatters = [];
+    let lastWorldSig = "";
+
+    function rebuildWorldClocks() {
+      const opts = getWidgetOpts("clock");
+      const list = Array.isArray(opts.world_clocks) ? opts.world_clocks.slice(0, 3) : [];
+      worldClockFormatters = list.map((c) => {
+        if (!c || !c.timezone) return null;
+        try {
+          return {
+            label: String(c.label || c.timezone),
+            tz: String(c.timezone),
+            fmt: new Intl.DateTimeFormat("sv-SE", {
+              timeZone: String(c.timezone),
+              year: "numeric", month: "2-digit", day: "2-digit",
+              hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+            }),
+          };
+        } catch (_) {
+          return null;
+        }
+      }).filter(Boolean);
+      const wrap = $("world-clocks");
+      wrap.style.gridTemplateColumns = worldClockFormatters.length
+        ? `repeat(${worldClockFormatters.length}, minmax(0, 1fr))`
+        : "";
+      lastWorldSig = "";
+    }
+
+    function updateWorldClocks(now) {
+      const wrap = $("world-clocks");
+      if (!worldClockFormatters.length) {
+        if (wrap.innerHTML) wrap.innerHTML = "";
+        return;
+      }
+      const homeFmt = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: state.config.timezone || undefined,
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      });
+      const homeLocalMs = new Date(homeFmt.format(now).replace(" ", "T") + ":00").getTime();
+
+      const items = worldClockFormatters.map((wc) => {
+        const s = wc.fmt.format(now).replace(" ", "T"); // YYYY-MM-DDTHH:MM
+        const hhmm = s.slice(11, 16);
+        const targetLocalMs = new Date(s + ":00").getTime();
+        const diffHrs = Math.round((targetLocalMs - homeLocalMs) / 3600000);
+        const diffLabel = diffHrs === 0 ? "0 ч" : `${diffHrs > 0 ? "+" : "−"}${Math.abs(diffHrs)} ч`;
+        return { label: wc.label, hhmm, diffLabel };
+      });
+      const sig = JSON.stringify(items);
+      if (sig === lastWorldSig) return;
+      lastWorldSig = sig;
+      wrap.innerHTML = items.map((it) => `
+        <div class="wc-item">
+          <span class="wc-city">${esc(it.label)}</span>
+          <div class="wc-row">
+            <span class="wc-time">${esc(it.hhmm)}</span>
+            <span class="wc-diff">${esc(it.diffLabel)}</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
     function updateClock() {
       const now = new Date();
       const parts = timeFmt.formatToParts(now);
@@ -1286,6 +1396,7 @@
       $("sec").textContent = get("second");
       const raw = dateFmt.format(now);
       $("date").textContent = raw.charAt(0).toUpperCase() + raw.slice(1);
+      updateWorldClocks(now);
       applyTheme(parseInt(h, 10), parseInt(m, 10));
     }
 
@@ -1890,6 +2001,7 @@
         widgets: Array.isArray(cfg.widgets) ? cfg.widgets : state.config.widgets,
       };
       rebuildFormatters(state.config.timezone);
+      rebuildWorldClocks();
       document.title = state.config.city && state.config.city !== "—" ? `${state.config.city} — Домашний дашборд` : "Домашний дашборд";
       renderNavRail();
       updateClock();
