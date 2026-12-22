@@ -339,8 +339,16 @@ class HomeAssistantService:
             and e["device_class"] in ("smoke", "moisture", "gas", "carbon_monoxide", "problem", "safety")
         )
         temp_vals: list[float] = []
-        power_vals: list[float] = []
+        total_power_vals: list[float] = []
+        phase_power_vals: list[float] = []
         for e in entities:
+            if e["domain"] == "climate" and e["available"]:
+                ct = (e.get("attributes") or {}).get("current_temperature")
+                if ct is not None:
+                    try:
+                        temp_vals.append(float(ct))
+                    except (TypeError, ValueError):
+                        pass
             if e["domain"] == "sensor" and e["available"]:
                 try:
                     num = float(e["state"])
@@ -349,7 +357,12 @@ class HomeAssistantService:
                 if e["device_class"] == "temperature" or e["unit"] in ("°C", "C"):
                     temp_vals.append(num)
                 elif e["device_class"] == "power" or e["unit"] == "W":
-                    power_vals.append(num)
+                    ident = f"{e['entity_id']} {e['name']}".lower()
+                    if "total" in ident or "всего" in ident or "общ" in ident:
+                        total_power_vals.append(num)
+                    else:
+                        phase_power_vals.append(num)
+        power_source = total_power_vals if total_power_vals else phase_power_vals
         return {
             "total": len(entities),
             "lights_on": lights_on,
@@ -357,7 +370,7 @@ class HomeAssistantService:
             "valves_closed": valves_closed,
             "alerts": alerts,
             "avg_temp": round(sum(temp_vals) / len(temp_vals), 1) if temp_vals else None,
-            "total_power_w": round(sum(power_vals), 0) if power_vals else None,
+            "total_power_w": round(sum(power_source), 0) if power_source else None,
         }
 
     # ---------------- PUBLIC API ----------------
