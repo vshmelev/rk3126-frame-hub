@@ -807,47 +807,52 @@
      * PAGE 6: SMART HOME (Home Assistant / Appartme)
      * ===================================================================== */
     #page-smarthome { overflow-y: auto; padding-right: 4px; }
+    #page-smarthome.active { gap: 10px; }
     .sh-summary {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
       gap: 10px;
-      flex-shrink: 0;
+      flex: 0 0 auto;
     }
     .sh-stat {
-      padding: 12px 14px;
+      padding: 9px 13px;
       display: flex;
       flex-direction: column;
       gap: 2px;
       font-variant-numeric: tabular-nums;
+      flex: 0 0 auto;
+      min-height: auto;
     }
-    .sh-stat-lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-    .sh-stat-val { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+    .sh-stat-lbl { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .sh-stat-val { font-size: 1.38rem; font-weight: 700; line-height: 1.1; }
     .sh-stat.alert { border-color: rgba(255, 126, 117, 0.5); background: rgba(255, 126, 117, 0.12); }
     .sh-stat.alert .sh-stat-val { color: var(--down); }
 
     .sh-section-title {
-      font-size: 0.76rem;
+      font-size: 0.72rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--text-muted);
-      padding: 4px 4px 0;
-      flex-shrink: 0;
+      padding: 2px 4px 0;
+      flex: 0 0 auto;
     }
     .sh-controls-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 12px;
-      flex-shrink: 0;
+      gap: 10px;
+      flex: 0 0 auto;
     }
     .sh-card {
-      padding: 14px 16px;
+      padding: 11px 14px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 10px;
+      gap: 7px;
       cursor: pointer;
       transition: border-color 0.18s ease, background 0.18s ease;
+      flex: 0 0 auto;
+      min-height: auto;
     }
     .sh-card.static { cursor: default; }
     .sh-card.active {
@@ -944,8 +949,9 @@
     .sh-sensor-unit { font-size: 0.8rem; font-weight: 500; color: var(--text-muted); margin-left: 3px; }
 
     .sh-power-card {
-      padding: 14px 18px;
-      flex-shrink: 0;
+      padding: 10px 14px;
+      flex: 0 0 auto;
+      min-height: auto;
     }
     .sh-power-grid {
       display: grid;
@@ -954,13 +960,13 @@
       font-variant-numeric: tabular-nums;
     }
     .sh-phase-box {
-      padding: 12px 14px;
-      border-radius: 14px;
+      padding: 9px 12px;
+      border-radius: 13px;
       background: var(--surface-soft);
       border: 1px solid var(--divider);
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 4px;
     }
     .sh-phase-box.total {
       border-color: rgba(108, 180, 255, 0.28);
@@ -970,52 +976,54 @@
       border-color: var(--divider);
       background: var(--surface-soft);
     }
-    .sh-phase-hdr { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .sh-phase-hdr { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
     .sh-phase-box.total .sh-phase-hdr { color: var(--accent); }
-    .sh-phase-main { font-size: 1.55rem; font-weight: 700; line-height: 1.05; color: var(--text-primary); }
-    .sh-phase-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.86rem; color: var(--text-secondary); }
-    .sh-phase-unit { font-size: 0.78rem; color: var(--text-muted); margin-left: 2px; font-weight: 500; }
+    .sh-phase-main { font-size: 1.38rem; font-weight: 700; line-height: 1.05; color: var(--text-primary); }
+    .sh-phase-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); }
+    .sh-phase-unit { font-size: 0.74rem; color: var(--text-muted); margin-left: 2px; font-weight: 500; }
 
     .sh-energy-card {
-      padding: 14px 18px 14px;
+      padding: 11px 15px 13px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      flex-shrink: 0;
+      gap: 9px;
+      flex: 0 0 auto;
+      min-height: auto;
     }
     .sh-energy-kpis {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
+      gap: 9px;
       font-variant-numeric: tabular-nums;
     }
     .sh-kpi {
-      padding: 10px 13px;
-      border-radius: 13px;
+      padding: 8px 11px;
+      border-radius: 12px;
       background: var(--surface-soft);
       border: 1px solid var(--divider);
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 1px;
     }
-    .sh-kpi-lbl { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-    .sh-kpi-val { font-size: 1.38rem; font-weight: 700; line-height: 1.1; color: var(--text-primary); }
-    .sh-kpi-sub { font-size: 0.78rem; color: var(--text-secondary); }
+    .sh-kpi-lbl { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .sh-kpi-val { font-size: 1.24rem; font-weight: 700; line-height: 1.1; color: var(--text-primary); }
+    .sh-kpi-sub { font-size: 0.74rem; color: var(--text-secondary); }
     .sh-power-chart-wrap {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
+      flex: 0 0 auto;
     }
     .sh-power-chart-hdr {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
       gap: 8px;
-      font-size: 0.78rem;
+      font-size: 0.75rem;
       color: var(--text-secondary);
       font-variant-numeric: tabular-nums;
     }
-    .sh-power-chart { width: 100%; height: 118px; display: block; }
+    .sh-power-chart { width: 100%; height: 96px; display: block; flex: 0 0 auto; }
 
     .sh-setup {
       padding: 24px 26px;
@@ -1695,7 +1703,7 @@
             <button class="s-btn" type="button" id="sh-refresh" style="padding:6px 12px;font-size:0.8rem;">Обновить</button>
           </div>
         </div>
-        <div id="sh-body" style="display:flex;flex-direction:column;gap:14px;min-height:0;"></div>
+        <div id="sh-body" style="display:flex;flex-direction:column;gap:10px;flex:0 0 auto;padding-bottom:16px;"></div>
       </section>
 
       <!-- PAGE 7: SETTINGS / ADMIN -->
@@ -2828,10 +2836,10 @@
         const wSpan = Math.max(10, maxW - minW);
         const coords = pts.map((p) => {
           const x = 14 + ((p[0] - minT) / tSpan) * 1092;
-          const y = 104 - ((p[1] - minW) / wSpan) * 82;
+          const y = 94 - ((p[1] - minW) / wSpan) * 76;
           return `${x.toFixed(1)},${y.toFixed(1)}`;
         });
-        const area = `14,110 ${coords.join(" ")} 1106,110`;
+        const area = `14,102 ${coords.join(" ")} 1106,102`;
         const tStart = hmFmt.format(new Date(minT * 1000));
         const tMid = hmFmt.format(new Date(((minT + maxT) / 2) * 1000));
         const tEnd = hmFmt.format(new Date(maxT * 1000));
@@ -2841,13 +2849,13 @@
               <span>Мощность за 24 ч</span>
               <span>мин ${Math.round(powerHistory.min_w ?? minW)} Вт · ср. ${Math.round(powerHistory.avg_w ?? 0)} Вт · макс ${Math.round(powerHistory.max_w ?? maxW)} Вт</span>
             </div>
-            <svg class="sh-power-chart" viewBox="0 0 1120 130" preserveAspectRatio="xMidYMid meet">
-              <line x1="14" y1="110" x2="1106" y2="110" stroke="var(--divider)" stroke-width="1" />
+            <svg class="sh-power-chart" viewBox="0 0 1120 132" preserveAspectRatio="xMidYMid meet">
+              <line x1="14" y1="102" x2="1106" y2="102" stroke="var(--divider)" stroke-width="1" />
               <polygon points="${area}" fill="rgba(108,180,255,0.14)" />
               <polyline points="${coords.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
-              <text x="14" y="126" fill="var(--text-muted)" font-size="14">${esc(tStart)}</text>
-              <text x="560" y="126" text-anchor="middle" fill="var(--text-muted)" font-size="14">${esc(tMid)}</text>
-              <text x="1106" y="126" text-anchor="end" fill="var(--text-muted)" font-size="14">${esc(tEnd)}</text>
+              <text x="14" y="122" fill="var(--text-muted)" font-size="14">${esc(tStart)}</text>
+              <text x="560" y="122" text-anchor="middle" fill="var(--text-muted)" font-size="14">${esc(tMid)}</text>
+              <text x="1106" y="122" text-anchor="end" fill="var(--text-muted)" font-size="14">${esc(tEnd)}</text>
             </svg>
           </div>
         `;
