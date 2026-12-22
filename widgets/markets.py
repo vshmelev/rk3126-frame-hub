@@ -60,6 +60,11 @@ class MarketsService:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
         self._load_cache()
 
+    def invalidate_cache(self) -> None:
+        with self.lock:
+            self._cache_ts = 0.0
+            self._cache_sig = ""
+
     def _load_cache(self) -> None:
         if not self.cache_path.is_file():
             return

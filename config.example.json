@@ -8,11 +8,12 @@
     "night_end": "07:00"
   },
   "pages": [
-    { "id": "home",    "title": "Главная", "icon": "home",    "enabled": true },
-    { "id": "radar",   "title": "Радар",   "icon": "radar",   "enabled": true },
-    { "id": "weather", "title": "Погода",  "icon": "weather", "enabled": true },
-    { "id": "tasks",   "title": "Задачи",  "icon": "tasks",   "enabled": true },
-    { "id": "markets", "title": "Финансы", "icon": "markets", "enabled": true }
+    { "id": "home",     "title": "Главная",   "icon": "home",     "enabled": true },
+    { "id": "radar",    "title": "Радар",     "icon": "radar",    "enabled": true },
+    { "id": "weather",  "title": "Погода",    "icon": "weather",  "enabled": true },
+    { "id": "tasks",    "title": "Задачи",    "icon": "tasks",    "enabled": true },
+    { "id": "markets",  "title": "Финансы",   "icon": "markets",  "enabled": true },
+    { "id": "settings", "title": "Настройки", "icon": "settings", "enabled": true }
   ],
   "widgets": [
     {

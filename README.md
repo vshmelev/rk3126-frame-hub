@@ -13,6 +13,7 @@ Configured via `pages[]` and `layout` in `data/config.json` (`idle_return_min`: 
 - **`weather`** — detailed current metrics (feels-like, humidity, wind, pressure, UV max, sunrise/sunset), **7-day selectable forecast**, an **hourly breakdown** with SVG temperature curve (tap any day to inspect its hours), and an optional **world weather** row for up to **3 cities** (`options.world_weather`, hidden if omitted).
 - **`tasks`** — full-screen task manager with filters (`Active`, `Urgent / overdue`, `Today`, `Done`), overdue/≤15 min alert banner, and one-tap `Done` / `+1 h` snooze buttons.
 - **`markets`** — **all 4 market groups simultaneously** in a `2×2` grid (`Core`, `Macro`, `Gainers`, `Losers`) with 5-day sparklines and strong-move highlights (`highlight_pct`).
+- **`settings`** — built-in admin tab (also accessible via `/#settings` from a phone) to toggle/reorder pages, configure idle auto-return & night schedule, adjust radar range and tasks limit, and edit world clocks, world weather cities, and market groups/tickers using live autocomplete (`/api/search/city`, `/api/search/symbol`). Saves atomically to `data/config.json`.
 
 The `Auto / Day / Night` toggle sits at the bottom of the left rail. Live mini-badges on the rail show overdue task count (red) and `LIVE ADS-B` status (green dot).
 
@@ -144,7 +145,9 @@ systemctl --user enable --now frame-hub.service
 
 ## API Endpoints
 
-- `GET /api/config` — resolved location, layout, theme, and widget definitions
+- `GET /api/config`, `PUT /api/config` — read or validate & save `data/config.json` (location, layout, theme, pages, widgets)
+- `GET /api/search/city?q=...` — Open-Meteo Geocoding proxy for city/timezone autocomplete
+- `GET /api/search/symbol?q=...` — Yahoo Finance Search proxy for ticker autocomplete
 - `GET /api/widgets/<id>` — unified data endpoint for `radar`, `tasks`, and `markets`
 - `GET /api/radar`, `GET /api/markets`, `GET /api/health`
 - `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/<id>`, `DELETE /api/tasks/<id>`, `POST /api/tasks/clear-done`

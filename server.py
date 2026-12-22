@@ -5,7 +5,9 @@ Serves:
   - /                    Frame dashboard (driven by data/config.json)
   - /tasks               Mobile-friendly task manager for phone
   - /manifest.webmanifest PWA manifest
-  - /api/config          GET (location + layout + theme + widgets config)
+  - /api/config          GET, PUT (location + layout + theme + pages + widgets)
+  - /api/search/city     GET ?q=... (Open-Meteo Geocoding proxy)
+  - /api/search/symbol   GET ?q=... (Yahoo Finance Search proxy)
   - /api/tasks           GET, POST
   - /api/tasks/<id>      PATCH, DELETE
   - /api/tasks/clear-done POST
@@ -21,11 +23,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import threading
+import urllib.parse
+import urllib.request
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo
 
 from widgets.location import LocationService
 from widgets.markets import MarketsService
@@ -44,26 +51,340 @@ HOST = os.environ.get("FRAME_HUB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("FRAME_HUB_PORT", "8081"))
 ENV_RADAR_KM = os.environ.get("FRAME_HUB_RADAR_KM")
 
+CONFIG_LOCK = threading.Lock()
+HM_RE = re.compile(r"^\d{2}:\d{2}$")
+ALLOWED_PAGE_IDS = ("home", "radar", "weather", "tasks", "markets", "settings")
+ALLOWED_PAGE_ICONS = ("home", "radar", "weather", "tasks", "markets", "settings")
+ALLOWED_SCR_IDS = ("day_gainers", "day_losers", "most_actives")
+UA = "Mozilla/5.0 (compatible; rk3126-frame-hub/1.0)"
+
 
 def load_hub_config() -> dict[str, Any]:
     """Load data/config.json (falling back to config.example.json)."""
-    for path in (CONFIG_FILE, DEFAULT_CONFIG_FILE):
-        if path.is_file():
-            try:
-                cfg = json.loads(path.read_text(encoding="utf-8"))
-                if isinstance(cfg, dict) and isinstance(cfg.get("widgets"), list):
-                    return cfg
-            except Exception:
-                pass
+    with CONFIG_LOCK:
+        for path in (CONFIG_FILE, DEFAULT_CONFIG_FILE):
+            if path.is_file():
+                try:
+                    cfg = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(cfg, dict) and isinstance(cfg.get("widgets"), list):
+                        return cfg
+                except Exception:
+                    pass
     return {
-        "layout": {"mode": "grid", "columns": ["left", "right"]},
+        "layout": {"default_page": "home", "idle_return_min": 120},
         "theme": {"night_start": "22:30", "night_end": "07:00"},
+        "pages": [
+            {"id": "home", "title": "Главная", "icon": "home", "enabled": True},
+            {"id": "radar", "title": "Радар", "icon": "radar", "enabled": True},
+            {"id": "weather", "title": "Погода", "icon": "weather", "enabled": True},
+            {"id": "tasks", "title": "Задачи", "icon": "tasks", "enabled": True},
+            {"id": "markets", "title": "Финансы", "icon": "markets", "enabled": True},
+            {"id": "settings", "title": "Настройки", "icon": "settings", "enabled": True},
+        ],
         "widgets": [
-            {"id": "radar", "type": "radar", "slot": "left", "enabled": True, "options": {"range_km": 110}},
-            {"id": "weather", "type": "weather", "slot": "right", "enabled": True, "options": {"days": 5}},
-            {"id": "tasks", "type": "tasks", "slot": "right", "enabled": True, "options": {"provider": "local"}},
+            {"id": "clock", "type": "clock", "enabled": True, "options": {"world_clocks": []}},
+            {"id": "radar", "type": "radar", "enabled": True, "options": {"range_km": 110, "refresh_ms": 2000}},
+            {"id": "weather", "type": "weather", "enabled": True, "options": {"days": 7, "refresh_min": 10, "world_weather": []}},
+            {"id": "tasks", "type": "tasks", "enabled": True, "options": {"provider": "local", "refresh_ms": 4000, "home_limit": 4}},
         ],
     }
+
+
+def _clamp_int(val: Any, lo: int, hi: int, default: int) -> int:
+    try:
+        return max(lo, min(hi, int(val)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _clamp_float(val: Any, lo: float, hi: float, default: float) -> float:
+    try:
+        return max(lo, min(hi, float(val)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _valid_tz(tz_name: Any) -> bool:
+    if not tz_name or not isinstance(tz_name, str):
+        return False
+    try:
+        ZoneInfo(tz_name.strip())
+        return True
+    except Exception:
+        return False
+
+
+def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    """Validate and safely normalize incoming config from Settings UI."""
+    # Theme
+    raw_theme = raw.get("theme") if isinstance(raw.get("theme"), dict) else current.get("theme", {})
+    night_start = str(raw_theme.get("night_start", "22:30")).strip()
+    night_end = str(raw_theme.get("night_end", "07:00")).strip()
+    if not HM_RE.match(night_start):
+        night_start = "22:30"
+    if not HM_RE.match(night_end):
+        night_end = "07:00"
+
+    # Pages
+    raw_pages = raw.get("pages") if isinstance(raw.get("pages"), list) else current.get("pages", [])
+    seen_pids: set[str] = set()
+    pages: list[dict[str, Any]] = []
+    for p in raw_pages:
+        if not isinstance(p, dict):
+            continue
+        pid = str(p.get("id", "")).strip()
+        if pid not in ALLOWED_PAGE_IDS or pid in seen_pids:
+            continue
+        seen_pids.add(pid)
+        icon = str(p.get("icon") or pid).strip()
+        if icon not in ALLOWED_PAGE_ICONS:
+            icon = pid
+        pages.append({
+            "id": pid,
+            "title": str(p.get("title") or pid).strip()[:24] or pid,
+            "icon": icon,
+            "enabled": True if pid == "settings" else bool(p.get("enabled", True)),
+        })
+
+    # Ensure settings page is always present & enabled
+    if "settings" not in seen_pids:
+        pages.append({"id": "settings", "title": "Настройки", "icon": "settings", "enabled": True})
+    # Ensure at least one non-settings page remains enabled
+    if not any(p["enabled"] and p["id"] != "settings" for p in pages):
+        for p in pages:
+            if p["id"] == "home":
+                p["enabled"] = True
+                break
+        else:
+            if pages:
+                pages[0]["enabled"] = True
+
+    enabled_non_settings = [p["id"] for p in pages if p["enabled"] and p["id"] != "settings"]
+
+    # Layout
+    raw_layout = raw.get("layout") if isinstance(raw.get("layout"), dict) else current.get("layout", {})
+    default_page = str(raw_layout.get("default_page") or "home").strip()
+    if default_page not in enabled_non_settings:
+        default_page = enabled_non_settings[0] if enabled_non_settings else "home"
+    idle_return_min = _clamp_int(raw_layout.get("idle_return_min", 120), 0, 1440, 120)
+
+    # Widgets
+    raw_widgets = raw.get("widgets") if isinstance(raw.get("widgets"), list) else current.get("widgets", [])
+    widgets: list[dict[str, Any]] = []
+    seen_wids: set[str] = set()
+
+    for w in raw_widgets:
+        if not isinstance(w, dict):
+            continue
+        wtype = str(w.get("type", "")).strip()
+        wid = str(w.get("id") or wtype).strip()
+        if not wid or wid in seen_wids:
+            continue
+        seen_wids.add(wid)
+        opts = w.get("options") if isinstance(w.get("options"), dict) else {}
+        enabled = bool(w.get("enabled", True))
+
+        if wtype == "clock":
+            wc_out: list[dict[str, str]] = []
+            for item in (opts.get("world_clocks") or [])[:3]:
+                if not isinstance(item, dict):
+                    continue
+                tz = str(item.get("timezone") or "").strip()
+                label = str(item.get("label") or tz).strip()[:28]
+                if _valid_tz(tz):
+                    wc_out.append({"label": label or tz, "timezone": tz})
+            widgets.append({"id": wid, "type": "clock", "enabled": enabled, "options": {"world_clocks": wc_out}})
+
+        elif wtype == "radar":
+            widgets.append({
+                "id": wid,
+                "type": "radar",
+                "enabled": enabled,
+                "options": {
+                    "range_km": _clamp_int(opts.get("range_km", 110), 20, 400, 110),
+                    "refresh_ms": _clamp_int(opts.get("refresh_ms", 2000), 1000, 15000, 2000),
+                },
+            })
+
+        elif wtype == "weather":
+            ww_out: list[dict[str, Any]] = []
+            for item in (opts.get("world_weather") or [])[:3]:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    lat = round(float(item["lat"]), 4)
+                    lon = round(float(item["lon"]), 4)
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    continue
+                tz = str(item.get("timezone") or "auto").strip()
+                if tz != "auto" and not _valid_tz(tz):
+                    tz = "auto"
+                label = str(item.get("label") or f"{lat},{lon}").strip()[:28]
+                ww_out.append({"label": label, "lat": lat, "lon": lon, "timezone": tz})
+            widgets.append({
+                "id": wid,
+                "type": "weather",
+                "enabled": enabled,
+                "options": {
+                    "days": _clamp_int(opts.get("days", 7), 3, 7, 7),
+                    "refresh_min": _clamp_int(opts.get("refresh_min", 10), 5, 60, 10),
+                    "world_weather": ww_out,
+                },
+            })
+
+        elif wtype == "tasks":
+            widgets.append({
+                "id": wid,
+                "type": "tasks",
+                "enabled": enabled,
+                "options": {
+                    "provider": str(opts.get("provider") or "local"),
+                    "refresh_ms": _clamp_int(opts.get("refresh_ms", 4000), 2000, 30000, 4000),
+                    "home_limit": _clamp_int(opts.get("home_limit", 4), 1, 10, 4),
+                },
+            })
+
+        elif wtype == "markets":
+            m_pages: list[dict[str, Any]] = []
+            for idx, mp in enumerate((opts.get("pages") or [])[:4]):
+                if not isinstance(mp, dict):
+                    continue
+                pid = str(mp.get("id") or f"group-{idx}").strip()[:24]
+                title = str(mp.get("title") or pid).strip()[:24]
+                ptype = str(mp.get("type") or "symbols").strip()
+                if ptype == "screener":
+                    scr_id = str(mp.get("scr_id") or "day_gainers").strip()
+                    if scr_id not in ALLOWED_SCR_IDS:
+                        scr_id = "day_gainers"
+                    m_pages.append({
+                        "id": pid,
+                        "title": title,
+                        "type": "screener",
+                        "scr_id": scr_id,
+                        "count": _clamp_int(mp.get("count", 5), 1, 8, 5),
+                    })
+                elif ptype == "trending":
+                    region = re.sub(r"[^A-Za-z]", "", str(mp.get("region") or "US")).upper()[:2] or "US"
+                    m_pages.append({
+                        "id": pid,
+                        "title": title,
+                        "type": "trending",
+                        "region": region,
+                        "count": _clamp_int(mp.get("count", 5), 1, 8, 5),
+                    })
+                else:
+                    syms: list[dict[str, Any]] = []
+                    for s in (mp.get("symbols") or [])[:8]:
+                        if isinstance(s, str):
+                            code = s.strip()
+                            if code:
+                                syms.append({"symbol": code[:20], "label": code[:24]})
+                        elif isinstance(s, dict):
+                            code = str(s.get("symbol") or "").strip()[:20]
+                            if not code:
+                                continue
+                            entry: dict[str, Any] = {
+                                "symbol": code,
+                                "label": str(s.get("label") or code).strip()[:24],
+                            }
+                            if s.get("decimals") is not None and s.get("decimals") != "":
+                                entry["decimals"] = _clamp_int(s.get("decimals"), 0, 5, 2)
+                            if "currency" in s and s["currency"] is not None:
+                                entry["currency"] = str(s["currency"]).strip()[:6]
+                            syms.append(entry)
+                    m_pages.append({
+                        "id": pid,
+                        "title": title,
+                        "type": "symbols",
+                        "symbols": syms,
+                    })
+
+            page_ids = [mp["id"] for mp in m_pages]
+            home_page_id = str(opts.get("home_page_id") or "").strip()
+            if home_page_id not in page_ids and page_ids:
+                home_page_id = page_ids[0]
+
+            widgets.append({
+                "id": wid,
+                "type": "markets",
+                "enabled": enabled,
+                "options": {
+                    "refresh_min": _clamp_int(opts.get("refresh_min", 10), 5, 60, 10),
+                    "highlight_pct": round(_clamp_float(opts.get("highlight_pct", 2.5), 0.1, 50.0, 2.5), 2),
+                    "range": str(opts.get("range") or "5d"),
+                    "sparkline": bool(opts.get("sparkline", True)),
+                    "home_page_id": home_page_id,
+                    "pages": m_pages,
+                },
+            })
+
+    return {
+        "layout": {"default_page": default_page, "idle_return_min": idle_return_min},
+        "theme": {"night_start": night_start, "night_end": night_end},
+        "pages": pages,
+        "widgets": widgets,
+    }
+
+
+def save_hub_config(cfg: dict[str, Any]) -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with CONFIG_LOCK:
+        tmp = CONFIG_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, CONFIG_FILE)
+
+
+def search_cities(query: str) -> list[dict[str, Any]]:
+    q = query.strip()
+    if len(q) < 2:
+        return []
+    url = (
+        "https://geocoding-api.open-meteo.com/v1/search"
+        f"?name={urllib.parse.quote(q)}&count=7&language=ru&format=json"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=5.0) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    out: list[dict[str, Any]] = []
+    for item in (data.get("results") or []):
+        if item.get("latitude") is None or item.get("longitude") is None:
+            continue
+        out.append({
+            "name": str(item.get("name") or "").strip(),
+            "country": str(item.get("country") or "").strip(),
+            "admin1": str(item.get("admin1") or "").strip(),
+            "lat": round(float(item["latitude"]), 4),
+            "lon": round(float(item["longitude"]), 4),
+            "timezone": str(item.get("timezone") or "UTC").strip(),
+        })
+    return out
+
+
+def search_symbols(query: str) -> list[dict[str, Any]]:
+    q = query.strip()
+    if len(q) < 1:
+        return []
+    url = (
+        "https://query1.finance.yahoo.com/v1/finance/search"
+        f"?q={urllib.parse.quote(q)}&quotesCount=8&newsCount=0"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=5.0) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    out: list[dict[str, Any]] = []
+    for item in (data.get("quotes") or []):
+        sym = str(item.get("symbol") or "").strip()
+        if not sym:
+            continue
+        out.append({
+            "symbol": sym,
+            "name": str(item.get("shortname") or item.get("longname") or sym).strip(),
+            "exchange": str(item.get("exchDisp") or item.get("exchange") or "").strip(),
+            "type": str(item.get("typeDisp") or item.get("quoteType") or "").strip(),
+        })
+    return out
 
 
 def find_widget(cfg: dict[str, Any], widget_id: str | None = None, widget_type: str | None = None) -> dict[str, Any] | None:
@@ -128,13 +449,30 @@ class HubHandler(BaseHTTPRequestHandler):
 
     def _read_json_body(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length", "0") or 0)
-        if length <= 0 or length > 65536:
+        if length <= 0 or length > 262144:
             return {}
         raw = self.rfile.read(length)
         data = json.loads(raw.decode("utf-8"))
         if not isinstance(data, dict):
             raise ValueError("Expected JSON object")
         return data
+
+    def _config_response(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        loc = LOCATION_SERVICE.get_config()
+        radar_range = get_radar_range_km(cfg)
+        return {
+            "lat": loc["lat"],
+            "lon": loc["lon"],
+            "city": loc["city"],
+            "timezone": loc["timezone"],
+            "source": loc["source"],
+            "radar_range_km": radar_range,
+            "location": loc,
+            "layout": cfg.get("layout", {"default_page": "home", "idle_return_min": 120}),
+            "theme": cfg.get("theme", {"night_start": "22:30", "night_end": "07:00"}),
+            "pages": cfg.get("pages", []),
+            "widgets": cfg.get("widgets", []),
+        }
 
     def _build_markets_response(self, widget: dict[str, Any] | None) -> dict[str, Any]:
         opts = (widget or {}).get("options") or {}
@@ -150,28 +488,28 @@ class HubHandler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self) -> None:
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
+        qs = parse_qs(parsed.query)
 
         if path == "/api/config":
-            cfg = load_hub_config()
-            loc = LOCATION_SERVICE.get_config()
-            radar_range = get_radar_range_km(cfg)
-            payload = {
-                # Top-level location keys preserved for compatibility
-                "lat": loc["lat"],
-                "lon": loc["lon"],
-                "city": loc["city"],
-                "timezone": loc["timezone"],
-                "source": loc["source"],
-                "radar_range_km": radar_range,
-                # Structured config for modular multi-page dashboard
-                "location": loc,
-                "layout": cfg.get("layout", {"default_page": "home", "idle_return_min": 120}),
-                "theme": cfg.get("theme", {"night_start": "22:30", "night_end": "07:00"}),
-                "pages": cfg.get("pages", []),
-                "widgets": cfg.get("widgets", []),
-            }
-            self._send_json(HTTPStatus.OK, payload)
+            self._send_json(HTTPStatus.OK, self._config_response(load_hub_config()))
+            return
+
+        if path == "/api/search/city":
+            q = (qs.get("q") or [""])[0]
+            try:
+                self._send_json(HTTPStatus.OK, {"results": search_cities(q)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc), "results": []})
+            return
+
+        if path == "/api/search/symbol":
+            q = (qs.get("q") or [""])[0]
+            try:
+                self._send_json(HTTPStatus.OK, {"results": search_symbols(q)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc), "results": []})
             return
 
         if path == "/api/tasks":
@@ -234,6 +572,22 @@ class HubHandler(BaseHTTPRequestHandler):
             if file_path.is_file():
                 self._send_bytes(HTTPStatus.OK, file_path.read_bytes(), content_type)
                 return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+    def do_PUT(self) -> None:
+        path = urlparse(self.path).path
+        if path == "/api/config":
+            try:
+                body = self._read_json_body()
+                current = load_hub_config()
+                normalized = validate_and_normalize_config(body, current)
+                save_hub_config(normalized)
+                MARKETS_SERVICE.invalidate_cache()
+                self._send_json(HTTPStatus.OK, self._config_response(normalized))
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
 
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 

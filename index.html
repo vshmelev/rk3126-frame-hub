@@ -804,6 +804,196 @@
     .mkt-chg-col { text-align: right; min-width: 68px; }
 
     /* =====================================================================
+     * PAGE 6: SETTINGS / ADMIN
+     * ===================================================================== */
+    #page-settings {
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .settings-header {
+      position: sticky;
+      top: 0;
+      z-index: 6;
+      background: linear-gradient(180deg, var(--bg-0) 75%, transparent 100%);
+      padding: 2px 4px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .settings-actions { display: flex; align-items: center; gap: 8px; }
+    .s-btn {
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--surface-border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .s-btn.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #06101c;
+    }
+    .s-btn.primary.clean { opacity: 0.5; }
+    .s-btn:active { transform: scale(0.97); }
+    .s-btn.danger { color: var(--down); }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      padding-bottom: 18px;
+    }
+    .s-card {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .s-card.wide { grid-column: 1 / -1; }
+    .s-title { font-size: 1rem; font-weight: 700; color: var(--text-primary); }
+    .s-sub { font-size: 0.78rem; color: var(--text-muted); }
+
+    .s-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .s-label { font-size: 0.88rem; color: var(--text-secondary); }
+    .s-input, .s-select {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--surface-border);
+      border-radius: 10px;
+      padding: 7px 10px;
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.88rem;
+      color-scheme: dark;
+      outline: none;
+    }
+    .s-input:focus, .s-select:focus { border-color: var(--accent); }
+    .s-input.num { width: 84px; text-align: center; }
+
+    .s-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .s-chip {
+      font: inherit; font-size: 0.78rem; font-weight: 600;
+      padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--surface-border);
+      background: var(--surface-soft);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .s-chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text-primary); }
+
+    .s-list { display: flex; flex-direction: column; gap: 7px; }
+    .s-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: var(--surface-soft);
+      border: 1px solid var(--divider);
+      flex-wrap: wrap;
+    }
+    .s-item-name { flex: 1; min-width: 110px; font-size: 0.9rem; font-weight: 600; }
+    .s-item-meta { font-size: 0.74rem; color: var(--text-muted); }
+    .s-mini-btn {
+      font: inherit; font-size: 0.8rem; font-weight: 700;
+      min-width: 28px; height: 28px; padding: 0 7px;
+      border-radius: 8px; border: 1px solid var(--surface-border);
+      background: rgba(255,255,255,0.04); color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .s-mini-btn:disabled { opacity: 0.3; cursor: default; }
+    .s-mini-btn.del { color: var(--down); }
+
+    .s-toggle {
+      position: relative; width: 40px; height: 22px; border-radius: 999px;
+      background: rgba(255,255,255,0.14); border: none; cursor: pointer; flex-shrink: 0;
+    }
+    .s-toggle::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+      border-radius: 50%; background: #fff; transition: transform 0.2s ease;
+    }
+    .s-toggle.on { background: var(--ok); }
+    .s-toggle.on::after { transform: translateX(18px); }
+    .s-toggle:disabled { opacity: 0.45; cursor: default; }
+
+    /* Search autocomplete */
+    .s-search-wrap { position: relative; }
+    .s-search-input { width: 100%; }
+    .s-results {
+      position: absolute;
+      left: 0; right: 0; top: calc(100% + 4px);
+      z-index: 20;
+      background: #101726;
+      border: 1px solid var(--surface-border);
+      border-radius: 12px;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.55);
+      max-height: 220px;
+      overflow-y: auto;
+      display: none;
+    }
+    .s-results.open { display: block; }
+    .s-res-item {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--divider);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.86rem;
+    }
+    .s-res-item:last-child { border-bottom: none; }
+    .s-res-item:hover, .s-res-item:active { background: var(--accent-soft); }
+    .s-res-sub { font-size: 0.72rem; color: var(--text-muted); text-align: right; }
+
+    .s-market-groups {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .s-group-box {
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(0,0,0,0.22);
+      border: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 80;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: #141e30;
+      border: 1px solid var(--surface-border);
+      color: var(--text-primary);
+      font-size: 0.9rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.ok { border-color: var(--ok); color: var(--ok); }
+    .toast.err { border-color: var(--down); color: var(--down); }
+
+    /* =====================================================================
      * RESPONSIVE (Tablets portrait & Phones <= 900px)
      * ===================================================================== */
     @media (max-width: 900px) {
@@ -962,6 +1152,12 @@
         gap: 8px;
       }
       .mkt-spark-slot { display: none; }
+
+      /* Settings stacked */
+      #page-settings { overflow-y: visible; padding-right: 0; }
+      .settings-grid, .s-market-groups { grid-template-columns: 1fr; }
+      .settings-header { top: 0; }
+      .toast { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
     }
   </style>
 </head>
@@ -1182,8 +1378,24 @@
         </div>
         <div class="markets-grid" id="mp-grid"></div>
       </section>
+
+      <!-- PAGE 6: SETTINGS / ADMIN -->
+      <section class="page" id="page-settings">
+        <div class="settings-header">
+          <div>
+            <h1 class="page-title">Настройки</h1>
+            <div class="s-sub" id="settings-hint">Сохраняется в data/config.json на Raspberry Pi</div>
+          </div>
+          <div class="settings-actions">
+            <button class="s-btn" type="button" id="s-cancel">Отменить</button>
+            <button class="s-btn primary clean" type="button" id="s-save">Сохранить</button>
+          </div>
+        </div>
+        <div class="settings-grid" id="settings-body"></div>
+      </section>
     </main>
   </div>
+  <div class="toast" id="toast"></div>
 
   <script>
     const CONFIG_REFRESH_MS = 6 * 60 * 60 * 1000;
@@ -1199,6 +1411,7 @@
       weather: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 9.5a3.5 3.5 0 0 0 0 8.5Z"/></svg>`,
       tasks: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>`,
       markets: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5-5 4 3 7-8"/><path d="M16 7h4v4"/></svg>`,
+      settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
     };
 
     const MODE_ORDER = ["auto", "day", "night"];
@@ -1223,11 +1436,12 @@
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     const DEFAULT_PAGES = [
-      { id: "home",    title: "Главная", icon: "home",    enabled: true },
-      { id: "radar",   title: "Радар",   icon: "radar",   enabled: true },
-      { id: "weather", title: "Погода",  icon: "weather", enabled: true },
-      { id: "tasks",   title: "Задачи",  icon: "tasks",   enabled: true },
-      { id: "markets", title: "Финансы", icon: "markets", enabled: true },
+      { id: "home",     title: "Главная",   icon: "home",     enabled: true },
+      { id: "radar",    title: "Радар",     icon: "radar",    enabled: true },
+      { id: "weather",  title: "Погода",    icon: "weather",  enabled: true },
+      { id: "tasks",    title: "Задачи",    icon: "tasks",    enabled: true },
+      { id: "markets",  title: "Финансы",   icon: "markets",  enabled: true },
+      { id: "settings", title: "Настройки", icon: "settings", enabled: true },
     ];
 
     const state = {
@@ -1337,6 +1551,10 @@
       if (pageId === "markets") renderMarkets();
       if (pageId === "weather") { renderWeather(); renderWorldWeather(); }
       if (pageId === "tasks") renderTasks();
+      if (pageId === "settings") initSettingsDraft();
+      if (location.hash !== `#${pageId}`) {
+        try { history.replaceState(null, "", `#${pageId}`); } catch (_) {}
+      }
       resetIdleTimer();
     }
 
@@ -2117,6 +2335,450 @@
       } catch (_) {}
     }
 
+    /* ---------------- SETTINGS / ADMIN ---------------- */
+    let draftCfg = null;
+    let settingsDirty = false;
+    let toastTimer = null;
+
+    function showToast(msg, kind = "ok") {
+      const el = $("toast");
+      el.textContent = msg;
+      el.className = `toast show ${kind}`;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = "toast"; }, 2600);
+    }
+
+    function cloneConfigForDraft() {
+      const ensureWidget = (id, type, defaultOpts) => {
+        const found = (state.config.widgets || []).find((w) => w.type === type);
+        return found
+          ? JSON.parse(JSON.stringify(found))
+          : { id, type, enabled: true, options: defaultOpts };
+      };
+      const pages = JSON.parse(JSON.stringify(
+        Array.isArray(state.config.pages) && state.config.pages.length ? state.config.pages : DEFAULT_PAGES
+      ));
+      if (!pages.some((p) => p.id === "settings")) {
+        pages.push({ id: "settings", title: "Настройки", icon: "settings", enabled: true });
+      }
+      return {
+        layout: JSON.parse(JSON.stringify(state.config.layout || { default_page: "home", idle_return_min: 120 })),
+        theme: JSON.parse(JSON.stringify(state.config.theme || { night_start: "22:30", night_end: "07:00" })),
+        pages,
+        widgets: [
+          ensureWidget("clock", "clock", { world_clocks: [] }),
+          ensureWidget("radar", "radar", { range_km: 110, refresh_ms: 2000 }),
+          ensureWidget("weather", "weather", { days: 7, refresh_min: 10, world_weather: [] }),
+          ensureWidget("tasks", "tasks", { provider: "local", refresh_ms: 4000, home_limit: 4 }),
+          ensureWidget("markets", "markets", { refresh_min: 10, highlight_pct: 2.5, range: "5d", sparkline: true, home_page_id: "core", pages: [] }),
+        ],
+      };
+    }
+
+    function draftWidget(type) {
+      return draftCfg.widgets.find((w) => w.type === type);
+    }
+
+    function markDirty(dirty = true) {
+      settingsDirty = dirty;
+      $("s-save").classList.toggle("clean", !dirty);
+      $("settings-hint").textContent = dirty
+        ? "Есть несохранённые изменения"
+        : `Сохраняется в data/config.json · ${location.host}/#settings`;
+    }
+
+    function initSettingsDraft() {
+      draftCfg = cloneConfigForDraft();
+      markDirty(false);
+      renderSettings();
+    }
+
+    function bindAutocomplete(inputEl, resultsEl, endpoint, renderRow, onPick) {
+      let deb = null;
+      inputEl.addEventListener("input", () => {
+        const q = inputEl.value.trim();
+        if (deb) clearTimeout(deb);
+        if (q.length < (endpoint.includes("city") ? 2 : 1)) {
+          resultsEl.classList.remove("open");
+          resultsEl.innerHTML = "";
+          return;
+        }
+        deb = setTimeout(async () => {
+          try {
+            const res = await fetch(`${endpoint}?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+            if (!res.ok) return;
+            const data = await res.json();
+            const rows = data.results || [];
+            if (!rows.length) {
+              resultsEl.innerHTML = `<div class="s-res-item" style="color:var(--text-muted);cursor:default;">Ничего не найдено</div>`;
+              resultsEl.classList.add("open");
+              return;
+            }
+            resultsEl.innerHTML = rows.map((r, i) => `<div class="s-res-item" data-idx="${i}">${renderRow(r)}</div>`).join("");
+            resultsEl.classList.add("open");
+            resultsEl.querySelectorAll("[data-idx]").forEach((el) => {
+              el.addEventListener("click", () => {
+                const picked = rows[parseInt(el.getAttribute("data-idx"), 10)];
+                if (picked) onPick(picked);
+                inputEl.value = "";
+                resultsEl.classList.remove("open");
+                resultsEl.innerHTML = "";
+              });
+            });
+          } catch (_) {}
+        }, 300);
+      });
+      inputEl.addEventListener("blur", () => {
+        setTimeout(() => resultsEl.classList.remove("open"), 220);
+      });
+    }
+
+    function renderSettings() {
+      if (!draftCfg) return;
+      const body = $("settings-body");
+      const clockW = draftWidget("clock");
+      const radarW = draftWidget("radar");
+      const weatherW = draftWidget("weather");
+      const tasksW = draftWidget("tasks");
+      const marketsW = draftWidget("markets");
+
+      const wcList = clockW.options.world_clocks || [];
+      const wwList = weatherW.options.world_weather || [];
+      const mPages = marketsW.options.pages || [];
+      const contentPages = draftCfg.pages.filter((p) => p.enabled && p.id !== "settings");
+      const idlePresets = [0, 15, 30, 60, 120, 240];
+      const rangePresets = [50, 80, 110, 150, 200];
+
+      body.innerHTML = `
+        <!-- 1. General -->
+        <div class="card s-card">
+          <div class="s-title">Общие</div>
+          <div class="s-row">
+            <span class="s-label">Стартовая страница</span>
+            <select class="s-select" id="s-default-page">
+              ${contentPages.map((p) => `<option value="${esc(p.id)}"${draftCfg.layout.default_page === p.id ? " selected" : ""}>${esc(p.title)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="s-row">
+            <span class="s-label">Автовозврат на главную (мин, 0 = выкл)</span>
+            <input class="s-input num" id="s-idle-min" type="number" min="0" max="1440" value="${Number(draftCfg.layout.idle_return_min ?? 120)}" />
+          </div>
+          <div class="s-chips">
+            ${idlePresets.map((v) => `<button type="button" class="s-chip${Number(draftCfg.layout.idle_return_min) === v ? " active" : ""}" data-idle="${v}">${v === 0 ? "Никогда" : `${v} мин`}</button>`).join("")}
+          </div>
+          <div class="s-row">
+            <span class="s-label">Ночной режим</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input class="s-input" id="s-night-start" type="time" value="${esc(draftCfg.theme.night_start || "22:30")}" />
+              <span class="s-sub">—</span>
+              <input class="s-input" id="s-night-end" type="time" value="${esc(draftCfg.theme.night_end || "07:00")}" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Pages -->
+        <div class="card s-card">
+          <div class="s-title">Страницы (вкл/выкл и порядок)</div>
+          <div class="s-list">
+            ${draftCfg.pages.map((p, idx) => {
+              const locked = p.id === "settings";
+              return `
+                <div class="s-item">
+                  <button type="button" class="s-toggle${p.enabled ? " on" : ""}" data-page-toggle="${idx}" ${locked ? "disabled" : ""} aria-label="Вкл/выкл"></button>
+                  <span class="s-item-name">${esc(p.title)}</span>
+                  <span class="s-item-meta">${esc(p.id)}</span>
+                  <button type="button" class="s-mini-btn" data-page-up="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
+                  <button type="button" class="s-mini-btn" data-page-down="${idx}" ${idx === draftCfg.pages.length - 1 ? "disabled" : ""}>↓</button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
+        <!-- 3. World Clocks -->
+        <div class="card s-card">
+          <div class="s-row"><div class="s-title">Мировое время</div><span class="s-sub">${wcList.length} / 3 городов</span></div>
+          <div class="s-list">
+            ${wcList.length ? wcList.map((c, idx) => `
+              <div class="s-item">
+                <input class="s-input" style="flex:1;min-width:100px;" value="${esc(c.label)}" data-wc-label="${idx}" />
+                <span class="s-item-meta">${esc(c.timezone)}</span>
+                <button type="button" class="s-mini-btn del" data-wc-del="${idx}">×</button>
+              </div>
+            `).join("") : `<div class="s-sub">Не добавлено — блок на главной скрыт</div>`}
+          </div>
+          ${wcList.length < 3 ? `
+            <div class="s-search-wrap">
+              <input class="s-input s-search-input" id="s-wc-search" type="text" placeholder="Поиск города (например, London, Токио)…" autocomplete="off" />
+              <div class="s-results" id="s-wc-results"></div>
+            </div>
+          ` : ""}
+        </div>
+
+        <!-- 4. World Weather -->
+        <div class="card s-card">
+          <div class="s-row"><div class="s-title">Погода в других городах</div><span class="s-sub">${wwList.length} / 3 городов</span></div>
+          <div class="s-row">
+            <span class="s-label">Дней прогноза</span>
+            <select class="s-select" id="s-weather-days">
+              ${[3,4,5,6,7].map((d) => `<option value="${d}"${Number(weatherW.options.days || 7) === d ? " selected" : ""}>${d}</option>`).join("")}
+            </select>
+          </div>
+          <div class="s-list">
+            ${wwList.length ? wwList.map((c, idx) => `
+              <div class="s-item">
+                <input class="s-input" style="flex:1;min-width:100px;" value="${esc(c.label)}" data-ww-label="${idx}" />
+                <span class="s-item-meta">${esc(c.timezone || `${c.lat},${c.lon}`)}</span>
+                <button type="button" class="s-mini-btn del" data-ww-del="${idx}">×</button>
+              </div>
+            `).join("") : `<div class="s-sub">Не добавлено — строка под графиком скрыта</div>`}
+          </div>
+          ${wwList.length < 3 ? `
+            <div class="s-search-wrap">
+              <input class="s-input s-search-input" id="s-ww-search" type="text" placeholder="Поиск города (например, Scalea, Минск)…" autocomplete="off" />
+              <div class="s-results" id="s-ww-results"></div>
+            </div>
+          ` : ""}
+        </div>
+
+        <!-- 5. Radar -->
+        <div class="card s-card">
+          <div class="s-title">Радар ADS-B</div>
+          <div class="s-row">
+            <span class="s-label">Радиус (км)</span>
+            <input class="s-input num" id="s-radar-range" type="number" min="20" max="400" value="${Number(radarW.options.range_km || 110)}" />
+          </div>
+          <div class="s-chips">
+            ${rangePresets.map((v) => `<button type="button" class="s-chip${Number(radarW.options.range_km) === v ? " active" : ""}" data-range="${v}">${v} км</button>`).join("")}
+          </div>
+        </div>
+
+        <!-- 6. Tasks -->
+        <div class="card s-card">
+          <div class="s-title">Задачи</div>
+          <div class="s-row">
+            <span class="s-label">Задач на главной</span>
+            <input class="s-input num" id="s-tasks-limit" type="number" min="1" max="10" value="${Number(tasksW.options.home_limit || 4)}" />
+          </div>
+          <div class="s-sub">Добавление и сроки — на телефоне: ${esc(location.host)}/tasks</div>
+        </div>
+
+        <!-- 7. Markets -->
+        <div class="card s-card wide">
+          <div class="s-row">
+            <div class="s-title">Финансы (4 группы)</div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <label class="s-label">Подсветка ≥ % <input class="s-input num" id="s-mkt-hot" type="number" step="0.5" min="0.1" max="50" value="${Number(marketsW.options.highlight_pct || 2.5)}" /></label>
+              <label class="s-label">Полоса на главной
+                <select class="s-select" id="s-mkt-home">
+                  ${mPages.map((mp) => `<option value="${esc(mp.id)}"${marketsW.options.home_page_id === mp.id ? " selected" : ""}>${esc(mp.title)}</option>`).join("")}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="s-market-groups">
+            ${mPages.map((mp, gi) => `
+              <div class="s-group-box">
+                <div class="s-row">
+                  <input class="s-input" style="flex:1;min-width:100px;font-weight:600;" value="${esc(mp.title)}" data-mg-title="${gi}" />
+                  <select class="s-select" data-mg-type="${gi}">
+                    <option value="symbols"${mp.type === "symbols" ? " selected" : ""}>Тикеры</option>
+                    <option value="screener"${mp.type === "screener" ? " selected" : ""}>Скринер</option>
+                    <option value="trending"${mp.type === "trending" ? " selected" : ""}>Тренды</option>
+                  </select>
+                </div>
+                ${mp.type === "screener" ? `
+                  <div class="s-row">
+                    <span class="s-label">Список</span>
+                    <select class="s-select" data-mg-scr="${gi}">
+                      <option value="day_gainers"${mp.scr_id === "day_gainers" ? " selected" : ""}>Топ роста</option>
+                      <option value="day_losers"${mp.scr_id === "day_losers" ? " selected" : ""}>Топ падения</option>
+                      <option value="most_actives"${mp.scr_id === "most_actives" ? " selected" : ""}>Самые активные</option>
+                    </select>
+                  </div>
+                ` : mp.type === "trending" ? `
+                  <div class="s-row">
+                    <span class="s-label">Регион (код)</span>
+                    <input class="s-input num" maxlength="2" value="${esc(mp.region || "US")}" data-mg-region="${gi}" />
+                  </div>
+                ` : `
+                  <div class="s-list">
+                    ${(mp.symbols || []).map((s, si) => `
+                      <div class="s-item">
+                        <input class="s-input" style="flex:1;min-width:85px;" value="${esc(s.label || s.symbol)}" data-ms-label="${gi}:${si}" />
+                        <span class="s-item-meta">${esc(s.symbol)}</span>
+                        <button type="button" class="s-mini-btn del" data-ms-del="${gi}:${si}">×</button>
+                      </div>
+                    `).join("")}
+                  </div>
+                  ${(mp.symbols || []).length < 8 ? `
+                    <div class="s-search-wrap">
+                      <input class="s-input s-search-input" type="text" placeholder="Поиск тикера (AAPL, VWCE, BTC)…" data-ms-search="${gi}" autocomplete="off" />
+                      <div class="s-results" data-ms-results="${gi}"></div>
+                    </div>
+                  ` : ""}
+                `}
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+
+      // General bindings
+      $("s-default-page").addEventListener("change", (e) => { draftCfg.layout.default_page = e.target.value; markDirty(); });
+      $("s-idle-min").addEventListener("input", (e) => { draftCfg.layout.idle_return_min = Math.max(0, parseInt(e.target.value, 10) || 0); markDirty(); });
+      body.querySelectorAll("[data-idle]").forEach((btn) => btn.addEventListener("click", () => {
+        draftCfg.layout.idle_return_min = parseInt(btn.getAttribute("data-idle"), 10);
+        markDirty(); renderSettings();
+      }));
+      $("s-night-start").addEventListener("change", (e) => { draftCfg.theme.night_start = e.target.value; markDirty(); });
+      $("s-night-end").addEventListener("change", (e) => { draftCfg.theme.night_end = e.target.value; markDirty(); });
+
+      // Pages bindings
+      body.querySelectorAll("[data-page-toggle]").forEach((btn) => btn.addEventListener("click", () => {
+        const i = parseInt(btn.getAttribute("data-page-toggle"), 10);
+        draftCfg.pages[i].enabled = !draftCfg.pages[i].enabled;
+        markDirty(); renderSettings();
+      }));
+      body.querySelectorAll("[data-page-up]").forEach((btn) => btn.addEventListener("click", () => {
+        const i = parseInt(btn.getAttribute("data-page-up"), 10);
+        if (i > 0) { [draftCfg.pages[i - 1], draftCfg.pages[i]] = [draftCfg.pages[i], draftCfg.pages[i - 1]]; markDirty(); renderSettings(); }
+      }));
+      body.querySelectorAll("[data-page-down]").forEach((btn) => btn.addEventListener("click", () => {
+        const i = parseInt(btn.getAttribute("data-page-down"), 10);
+        if (i < draftCfg.pages.length - 1) { [draftCfg.pages[i + 1], draftCfg.pages[i]] = [draftCfg.pages[i], draftCfg.pages[i + 1]]; markDirty(); renderSettings(); }
+      }));
+
+      // World clocks bindings
+      body.querySelectorAll("[data-wc-label]").forEach((inp) => inp.addEventListener("input", () => {
+        clockW.options.world_clocks[parseInt(inp.getAttribute("data-wc-label"), 10)].label = inp.value;
+        markDirty();
+      }));
+      body.querySelectorAll("[data-wc-del]").forEach((btn) => btn.addEventListener("click", () => {
+        clockW.options.world_clocks.splice(parseInt(btn.getAttribute("data-wc-del"), 10), 1);
+        markDirty(); renderSettings();
+      }));
+      const wcSearch = $("s-wc-search");
+      if (wcSearch) {
+        bindAutocomplete(
+          wcSearch, $("s-wc-results"), "/api/search/city",
+          (r) => `<span>${esc(r.name)}${r.country ? `, ${esc(r.country)}` : ""}</span><span class="s-res-sub">${esc(r.timezone)}</span>`,
+          (r) => {
+            clockW.options.world_clocks = clockW.options.world_clocks || [];
+            if (clockW.options.world_clocks.length < 3) {
+              clockW.options.world_clocks.push({ label: r.name, timezone: r.timezone });
+              markDirty(); renderSettings();
+            }
+          }
+        );
+      }
+
+      // World weather bindings
+      $("s-weather-days").addEventListener("change", (e) => { weatherW.options.days = parseInt(e.target.value, 10); markDirty(); });
+      body.querySelectorAll("[data-ww-label]").forEach((inp) => inp.addEventListener("input", () => {
+        weatherW.options.world_weather[parseInt(inp.getAttribute("data-ww-label"), 10)].label = inp.value;
+        markDirty();
+      }));
+      body.querySelectorAll("[data-ww-del]").forEach((btn) => btn.addEventListener("click", () => {
+        weatherW.options.world_weather.splice(parseInt(btn.getAttribute("data-ww-del"), 10), 1);
+        markDirty(); renderSettings();
+      }));
+      const wwSearch = $("s-ww-search");
+      if (wwSearch) {
+        bindAutocomplete(
+          wwSearch, $("s-ww-results"), "/api/search/city",
+          (r) => `<span>${esc(r.name)}${r.country ? `, ${esc(r.country)}` : ""}</span><span class="s-res-sub">${esc(r.admin1 || r.timezone)}</span>`,
+          (r) => {
+            weatherW.options.world_weather = weatherW.options.world_weather || [];
+            if (weatherW.options.world_weather.length < 3) {
+              weatherW.options.world_weather.push({ label: r.name, lat: r.lat, lon: r.lon, timezone: r.timezone });
+              markDirty(); renderSettings();
+            }
+          }
+        );
+      }
+
+      // Radar & Tasks bindings
+      $("s-radar-range").addEventListener("input", (e) => { radarW.options.range_km = parseInt(e.target.value, 10) || 110; markDirty(); });
+      body.querySelectorAll("[data-range]").forEach((btn) => btn.addEventListener("click", () => {
+        radarW.options.range_km = parseInt(btn.getAttribute("data-range"), 10);
+        markDirty(); renderSettings();
+      }));
+      $("s-tasks-limit").addEventListener("input", (e) => { tasksW.options.home_limit = parseInt(e.target.value, 10) || 4; markDirty(); });
+
+      // Markets bindings
+      $("s-mkt-hot").addEventListener("input", (e) => { marketsW.options.highlight_pct = parseFloat(e.target.value) || 2.5; markDirty(); });
+      $("s-mkt-home").addEventListener("change", (e) => { marketsW.options.home_page_id = e.target.value; markDirty(); });
+      body.querySelectorAll("[data-mg-title]").forEach((inp) => inp.addEventListener("input", () => {
+        mPages[parseInt(inp.getAttribute("data-mg-title"), 10)].title = inp.value; markDirty();
+      }));
+      body.querySelectorAll("[data-mg-type]").forEach((sel) => sel.addEventListener("change", () => {
+        const g = mPages[parseInt(sel.getAttribute("data-mg-type"), 10)];
+        g.type = sel.value;
+        if (g.type === "symbols" && !Array.isArray(g.symbols)) g.symbols = [];
+        if (g.type === "screener" && !g.scr_id) { g.scr_id = "day_gainers"; g.count = 5; }
+        if (g.type === "trending" && !g.region) { g.region = "US"; g.count = 5; }
+        markDirty(); renderSettings();
+      }));
+      body.querySelectorAll("[data-mg-scr]").forEach((sel) => sel.addEventListener("change", () => {
+        mPages[parseInt(sel.getAttribute("data-mg-scr"), 10)].scr_id = sel.value; markDirty();
+      }));
+      body.querySelectorAll("[data-mg-region]").forEach((inp) => inp.addEventListener("input", () => {
+        mPages[parseInt(inp.getAttribute("data-mg-region"), 10)].region = inp.value.toUpperCase(); markDirty();
+      }));
+      body.querySelectorAll("[data-ms-label]").forEach((inp) => inp.addEventListener("input", () => {
+        const [gi, si] = inp.getAttribute("data-ms-label").split(":").map(Number);
+        mPages[gi].symbols[si].label = inp.value; markDirty();
+      }));
+      body.querySelectorAll("[data-ms-del]").forEach((btn) => btn.addEventListener("click", () => {
+        const [gi, si] = btn.getAttribute("data-ms-del").split(":").map(Number);
+        mPages[gi].symbols.splice(si, 1); markDirty(); renderSettings();
+      }));
+      body.querySelectorAll("[data-ms-search]").forEach((inp) => {
+        const gi = parseInt(inp.getAttribute("data-ms-search"), 10);
+        const resEl = body.querySelector(`[data-ms-results="${gi}"]`);
+        bindAutocomplete(
+          inp, resEl, "/api/search/symbol",
+          (r) => `<span><b>${esc(r.symbol)}</b> · ${esc(r.name)}</span><span class="s-res-sub">${esc(r.exchange || r.type)}</span>`,
+          (r) => {
+            mPages[gi].symbols = mPages[gi].symbols || [];
+            if (mPages[gi].symbols.length < 8) {
+              mPages[gi].symbols.push({ symbol: r.symbol, label: r.symbol });
+              markDirty(); renderSettings();
+            }
+          }
+        );
+      });
+    }
+
+    $("s-cancel").addEventListener("click", () => {
+      initSettingsDraft();
+      showToast("Изменения отменены", "ok");
+    });
+
+    $("s-save").addEventListener("click", async () => {
+      if (!draftCfg) return;
+      try {
+        const res = await fetch("/api/config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(draftCfg),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const saved = await res.json();
+        try { localStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify(saved)); } catch (_) {}
+        applyConfig(saved);
+        fetchMarkets();
+        fetchRadar();
+        fetchWeather();
+        initSettingsDraft();
+        showToast("Сохранено в data/config.json", "ok");
+      } catch (err) {
+        showToast(`Ошибка сохранения: ${err.message}`, "err");
+      }
+    });
+
     /* ---------------- CONFIG & BOOT ---------------- */
     function applyConfig(cfg) {
       if (!cfg || typeof cfg !== "object") return;
@@ -2183,7 +2845,9 @@
     } catch (_) {}
 
     renderNavRail();
-    switchPage(state.config.layout?.default_page || "home");
+    const initialHash = location.hash.replace(/^#/, "");
+    const startPage = initialHash && $(`page-${initialHash}`) ? initialHash : (state.config.layout?.default_page || "home");
+    switchPage(startPage);
     updateClock();
     setInterval(updateClock, 1000);
     setInterval(() => renderTasks(), 15000);
