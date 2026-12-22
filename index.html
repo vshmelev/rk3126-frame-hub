@@ -728,7 +728,60 @@
       gap: 8px;
       min-height: 0;
     }
-    .hourly-chart { width: 100%; flex: 1; min-height: 92px; max-height: 145px; display: block; }
+    .hourly-chart-wrap {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: 98px;
+      max-height: 150px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+    .hourly-chart { width: 100%; height: 100%; display: block; }
+    .hc-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .hc-dot {
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      border: 2px solid var(--bg-1);
+      transform: translate(-50%, -50%);
+    }
+    .hc-dot.now {
+      width: 11px;
+      height: 11px;
+      background: var(--accent-warm);
+    }
+    .hc-lbl {
+      position: absolute;
+      transform: translate(-50%, calc(-100% - 8px));
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .hc-time-row {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 8px;
+      flex-shrink: 0;
+      text-align: center;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .hc-time-row .now { color: var(--accent-warm); font-weight: 700; }
+    .hour-tile.now {
+      border: 1px solid rgba(255, 190, 107, 0.35);
+      background: rgba(255, 190, 107, 0.08);
+    }
     .hourly-grid {
       flex: 0 0 auto;
       display: grid;
@@ -1690,7 +1743,8 @@
         overflow-x: auto;
         padding-bottom: 4px;
       }
-      .hourly-chart { height: 110px; flex: none; }
+      .hourly-chart-wrap { height: 110px; flex: none; }
+      .hc-time-row { display: none; }
       .hourly-grid { grid-template-columns: repeat(4, 1fr); }
       .world-weather-row { grid-template-columns: 1fr; }
 
@@ -1912,7 +1966,11 @@
             <span class="card-title" id="wp-hourly-title">Почасовой прогноз</span>
             <span class="page-sub" id="wp-hourly-sub">Нажми на любой день выше</span>
           </div>
-          <svg class="hourly-chart" id="wp-chart" viewBox="0 0 1120 150" preserveAspectRatio="xMidYMid meet"></svg>
+          <div class="hourly-chart-wrap" id="wp-chart-wrap">
+            <svg class="hourly-chart" id="wp-chart" viewBox="0 0 1000 100" preserveAspectRatio="none"></svg>
+            <div class="hc-overlay" id="wp-chart-overlay"></div>
+          </div>
+          <div class="hc-time-row" id="wp-chart-times"></div>
           <div class="hourly-grid" id="wp-hourly-grid"></div>
         </div>
 
@@ -2433,15 +2491,22 @@
       const isoDay = data.daily.time[dayIdx];
       if (!isoDay) return;
 
-      $("wp-hourly-title").textContent = `Почасовой прогноз · ${fmtLongDay(isoDay)}`;
-      const slots = [];
-      for (let i = 0; i < data.hourly.time.length; i++) {
-        const t = data.hourly.time[i];
-        if (!t.startsWith(isoDay)) continue;
-        const hh = parseInt(t.slice(11, 13), 10);
-        if (hh % 3 === 0) {
+      if (dayIdx === 0) {
+        const nowHourPrefix = getNowLocalParts().iso.slice(0, 13); // YYYY-MM-DDTHH
+        let startIdx = data.hourly.time.findIndex((t) => t.slice(0, 13) >= nowHourPrefix);
+        if (startIdx < 0) startIdx = 0;
+        $("wp-hourly-title").textContent = "Ближайшие 24 часа · шаг 3 ч";
+        for (let k = 0; k < 8; k++) {
+          const i = startIdx + k * 3;
+          if (i >= data.hourly.time.length) break;
+          const t = data.hourly.time[i];
+          const hh = parseInt(t.slice(11, 13), 10);
+          const datePart = t.slice(0, 10);
+          const dayTag = datePart !== isoDay ? ` (${fmtShortDay(datePart).split(" ")[0]})` : "";
           slots.push({
-            hour: t.slice(11, 16),
+            hour: k === 0 ? `Сейчас` : `${t.slice(11, 16)}${dayTag}`,
+            shortHour: k === 0 ? `${t.slice(11, 16)}` : t.slice(11, 16),
+            isNow: k === 0,
             temp: data.hourly.temperature_2m[i],
             prob: Math.round(data.hourly.precipitation_probability?.[i] || 0),
             precip: data.hourly.precipitation?.[i] || 0,
@@ -2450,34 +2515,60 @@
             isDay: hh >= 7 && hh < 20,
           });
         }
+      } else {
+        $("wp-hourly-title").textContent = `Почасовой прогноз · ${fmtLongDay(isoDay)}`;
+        for (let i = 0; i < data.hourly.time.length; i++) {
+          const t = data.hourly.time[i];
+          if (!t.startsWith(isoDay)) continue;
+          const hh = parseInt(t.slice(11, 13), 10);
+          if (hh % 3 === 0) {
+            slots.push({
+              hour: t.slice(11, 16),
+              shortHour: t.slice(11, 16),
+              isNow: false,
+              temp: data.hourly.temperature_2m[i],
+              prob: Math.round(data.hourly.precipitation_probability?.[i] || 0),
+              precip: data.hourly.precipitation?.[i] || 0,
+              code: data.hourly.weather_code[i],
+              wind: data.hourly.wind_speed_10m[i],
+              isDay: hh >= 7 && hh < 20,
+            });
+          }
+        }
       }
       if (!slots.length) return;
 
-      // SVG temperature curve (proportional 1120x150 viewBox so circles & text stay sharp)
+      // Full-width stretched curve aligned pixel-perfectly above the 8 hourly tiles
       const temps = slots.map((s) => s.temp);
       const minT = Math.min(...temps), maxT = Math.max(...temps);
       const span = maxT - minT || 1;
+      const n = slots.length;
       const pts = slots.map((s, i) => {
-        const x = 55 + (i / Math.max(1, slots.length - 1)) * 1010;
-        const y = 116 - ((s.temp - minT) / span) * 76;
-        return { x, y, t: Math.round(s.temp) };
+        const xPct = ((i + 0.5) / n) * 100;
+        const xSvg = xPct * 10;
+        const yPct = 82 - ((s.temp - minT) / span) * 48; // keep generous top margin for temp labels
+        return { xPct, xSvg, yPct, t: Math.round(s.temp), isNow: s.isNow };
       });
-      const linePts = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-      const areaPts = `${pts[0].x.toFixed(1)},140 ${linePts} ${pts[pts.length - 1].x.toFixed(1)},140`;
+      const linePts = pts.map((p) => `${p.xSvg.toFixed(1)},${p.yPct.toFixed(1)}`).join(" ");
+      const areaPts = `${pts[0].xSvg.toFixed(1)},100 ${linePts} ${pts[pts.length - 1].xSvg.toFixed(1)},100`;
       $("wp-chart").innerHTML = `
-        <polygon points="${areaPts}" fill="rgba(108,180,255,0.12)" />
-        <polyline points="${linePts}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-        ${pts.map((p) => `
-          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5" fill="var(--text-primary)" />
-          <text x="${p.x.toFixed(1)}" y="${(p.y - 14).toFixed(1)}" text-anchor="middle" fill="var(--text-primary)" font-size="16" font-weight="600">${p.t}°</text>
-        `).join("")}
+        <line x1="0" y1="99.5" x2="1000" y2="99.5" stroke="var(--divider)" stroke-width="1" vector-effect="non-scaling-stroke" />
+        <polygon points="${areaPts}" fill="rgba(108,180,255,0.14)" />
+        <polyline points="${linePts}" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
       `;
+      $("wp-chart-overlay").innerHTML = pts.map((p) => `
+        <span class="hc-dot${p.isNow ? " now" : ""}" style="left:${p.xPct.toFixed(2)}%;top:${p.yPct.toFixed(2)}%;"></span>
+        <span class="hc-lbl" style="left:${p.xPct.toFixed(2)}%;top:${p.yPct.toFixed(2)}%;">${p.t}°</span>
+      `).join("");
+      $("wp-chart-times").style.gridTemplateColumns = `repeat(${n}, 1fr)`;
+      $("wp-chart-times").innerHTML = slots.map((s) => `<span class="${s.isNow ? "now" : ""}">${esc(s.hour)}</span>`).join("");
 
+      $("wp-hourly-grid").style.gridTemplateColumns = `repeat(${n}, 1fr)`;
       $("wp-hourly-grid").innerHTML = slots.map((s) => {
         const dInfo = describeWeather(s.code, s.isDay);
         return `
-          <div class="hour-tile">
-            <span class="hour-time">${s.hour}</span>
+          <div class="hour-tile${s.isNow ? " now" : ""}">
+            <span class="hour-time">${esc(s.shortHour)}</span>
             <div class="hour-icon">${dInfo.icon}</div>
             <span class="hour-temp">${Math.round(s.temp)}°</span>
             <span class="hour-meta">${s.prob >= 10 ? `${s.prob}%` : ""}${s.precip >= 0.2 ? ` · ${s.precip.toFixed(1)}мм` : ""}</span>
