@@ -288,7 +288,7 @@
       flex: 1;
       min-height: 0;
       display: grid;
-      grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
       gap: 16px;
     }
     .home-left, .home-right {
@@ -300,12 +300,12 @@
     }
 
     .home-clock-card {
-      padding: 20px 24px 18px;
+      padding: 20px 26px 18px;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 8px;
-      flex: 0.95;
+      gap: 6px;
+      flex: 0.9;
     }
     .clock {
       display: flex;
@@ -314,65 +314,98 @@
       font-weight: 700;
       letter-spacing: -0.045em;
       line-height: 0.9;
-      font-size: clamp(4.8rem, 14vmin, 7.6rem);
+      font-size: clamp(4.4rem, 13.5vmin, 7.4rem);
     }
-    .clock-seconds { font-size: 2.2rem; font-weight: 400; color: var(--text-secondary); margin-left: 10px; }
-    .date { font-size: 1.38rem; font-weight: 500; color: var(--text-secondary); }
+    .clock-seconds { font-size: clamp(1.6rem, 3.6vmin, 2.3rem); font-weight: 400; color: var(--text-secondary); margin-left: 10px; }
+    .date { font-size: clamp(1.1rem, 2.5vmin, 1.5rem); font-weight: 500; color: var(--text-secondary); }
     .home-status-line {
-      margin-top: 6px;
+      margin-top: 4px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 0.82rem;
+      font-size: 0.84rem;
       color: var(--text-muted);
       font-variant-numeric: tabular-nums;
     }
 
-    .home-weather-card {
-      padding: 16px 22px;
+    .home-weather-group {
       display: flex;
       flex-direction: column;
-      gap: 12px;
       cursor: pointer;
+      flex: 1.1;
+    }
+    .home-weather-card {
+      padding: 16px 22px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      flex: 1;
     }
     .hw-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .hw-left { display: flex; align-items: center; gap: 14px; }
-    .weather-icon { width: 64px; height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    .weather-icon { width: 66px; height: 66px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
     .weather-icon svg { width: 100%; height: 100%; }
-    .temperature { font-size: 3.35rem; font-weight: 600; line-height: 0.95; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
-    .condition-line { font-size: 1rem; color: var(--text-secondary); margin-top: 2px; }
+    .temperature { font-size: clamp(2.8rem, 7.5vmin, 3.6rem); font-weight: 600; line-height: 0.95; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+    .condition-line { font-size: 1.06rem; color: var(--text-secondary); margin-top: 3px; }
     .hw-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
-    .location { font-size: 1.15rem; font-weight: 600; }
-    .sun-row { display: flex; align-items: center; gap: 10px; font-size: 0.86rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-    .sun-item { display: inline-flex; align-items: center; gap: 4px; }
-    .sun-item svg { width: 14px; height: 14px; }
+    .location { font-size: 1.22rem; font-weight: 600; }
+    .sun-row { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    .sun-item { display: inline-flex; align-items: center; gap: 5px; }
+    .sun-item svg { width: 15px; height: 15px; }
     .hw-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
     .metric {
       display: flex; flex-direction: column; align-items: center; gap: 2px;
       padding: 7px 6px; border-radius: 12px; background: var(--surface-soft);
     }
-    .metric-label { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-    .metric-value { font-size: 1.04rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .metric-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); opacity: 0.85; }
+    .metric-value { font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
     .temp-range { position: relative; width: 82%; height: 4px; border-radius: 999px; background: var(--bar-bg); margin-top: 2px; }
     .temp-range-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--bar-fill); }
     .temp-range-dot { position: absolute; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--dot-color); box-shadow: 0 0 0 1.5px rgba(0,0,0,0.55); transform: translate(-50%,-50%); display: none; }
 
+    .hfm-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-top: 1px solid var(--divider);
+      background: var(--surface-soft);
+      flex-shrink: 0;
+    }
+    .hfm-day {
+      padding: 9px 6px;
+      border-right: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .hfm-day:last-child { border-right: none; }
+    .hfm-name { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
+    .hfm-icon { width: 26px; height: 26px; }
+    .hfm-icon svg { width: 100%; height: 100%; }
+    .hfm-temps { font-size: 0.9rem; display: flex; gap: 5px; }
+    .hfm-max { font-weight: 700; color: var(--text-primary); }
+    .hfm-min { color: var(--text-secondary); }
+    .hfm-p { font-size: 0.7rem; color: var(--accent); min-height: 0.95em; }
+
     .home-radar-mini {
-      padding: 15px 20px;
+      padding: 16px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 14px;
       cursor: pointer;
+      flex-shrink: 0;
     }
     .hrm-left { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .hrm-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
     .hrm-main { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .hrm-cs { font-size: 1.35rem; font-weight: 700; color: var(--radar-plane-near); }
-    .hrm-meta { font-size: 0.94rem; color: var(--text-secondary); }
+    .hrm-cs { font-size: 1.42rem; font-weight: 700; color: var(--radar-plane-near); }
+    .hrm-meta { font-size: 0.96rem; color: var(--text-secondary); }
     .hrm-count { text-align: right; flex-shrink: 0; }
-    .hrm-count-val { font-size: 1.85rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-    .hrm-count-lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .hrm-count-val { font-size: 2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+    .hrm-count-lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
 
     /* Shared Tasks UI */
     .tasks-card {
@@ -680,6 +713,165 @@
     .mkt-cur { font-size: 0.7rem; color: var(--text-muted); margin-left: 4px; }
     .mkt-spark-slot { display: flex; align-items: center; justify-content: center; }
     .mkt-chg-col { text-align: right; min-width: 68px; }
+
+    /* =====================================================================
+     * RESPONSIVE (Tablets portrait & Phones <= 900px)
+     * ===================================================================== */
+    @media (max-width: 900px) {
+      html, body {
+        height: auto;
+        min-height: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+
+      .shell {
+        display: block;
+        height: auto;
+        min-height: 100vh;
+        transform: none !important;
+      }
+
+      .nav-rail {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: calc(64px + env(safe-area-inset-bottom, 0px));
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+        border-right: none;
+        border-top: 1px solid var(--divider);
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        z-index: 50;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+      }
+
+      .nav-tabs {
+        flex-direction: row;
+        flex: 1;
+        min-width: 0;
+        gap: 2px;
+      }
+
+      .nav-btn {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 2px 5px;
+        gap: 3px;
+        font-size: 0.62rem;
+      }
+      .nav-btn svg { width: 20px; height: 20px; }
+      .nav-badge { top: 2px; right: 6px; }
+      .nav-dot { top: 4px; right: 10px; }
+
+      .nav-mode-btn {
+        width: 52px;
+        flex-shrink: 0;
+        padding: 6px 2px 5px;
+        font-size: 0.58rem;
+      }
+      .nav-mode-btn svg { width: 17px; height: 17px; }
+
+      .stage {
+        height: auto;
+        overflow: visible;
+        padding: 14px 12px calc(82px + env(safe-area-inset-bottom, 0px));
+      }
+
+      .page { height: auto; }
+      .page.active { gap: 12px; }
+      .page-header { flex-wrap: wrap; gap: 6px; }
+      .page-title { font-size: 1.32rem; }
+
+      /* Home stacked cleanly (Clock → Weather+4d → Tasks → Radar) */
+      .home-top {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      .home-clock-card { padding: 18px 18px 16px; flex: none; }
+      .home-weather-group { flex: none; }
+      .home-weather-card { padding: 16px; flex: none; }
+      .clock { font-size: clamp(3.4rem, 16vw, 4.8rem); }
+      .clock-seconds { font-size: 1.4rem; }
+      .date { font-size: 1.05rem; }
+      .home-status-line { flex-wrap: wrap; gap: 6px 12px; font-size: 0.78rem; }
+
+      .weather-icon { width: 56px; height: 56px; }
+      .temperature { font-size: 2.75rem; }
+      .hw-metrics { grid-template-columns: repeat(2, 1fr); }
+
+      .home-markets-strip {
+        grid-template-columns: 1fr;
+      }
+      .hms-label {
+        border-right: none;
+        border-bottom: 1px solid var(--divider);
+        padding: 7px 12px;
+        justify-content: flex-start;
+      }
+      .markets-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      }
+      .market-tile {
+        border-bottom: 1px solid var(--divider);
+        padding: 10px 12px;
+      }
+      .market-tile:nth-child(2n) { border-right: none; }
+      .market-tile:last-child { border-bottom: none; }
+      .market-tile:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: none; }
+      .market-price { font-size: 1.12rem; }
+
+      .hfm-grid { grid-template-columns: repeat(4, 1fr); }
+      .hrm-main { flex-wrap: wrap; white-space: normal; gap: 4px 8px; }
+      .hrm-cs { font-size: 1.2rem; }
+
+      /* Tasks stacked */
+      .task-alert { flex-direction: column; align-items: stretch; gap: 8px; }
+      .task-alert-text { white-space: normal; }
+      .task-alert-actions { justify-content: flex-end; }
+      .task-body { flex-direction: column; align-items: flex-start; gap: 4px; }
+      .filter-chips { overflow-x: auto; padding-bottom: 2px; }
+      .filter-chip { white-space: nowrap; flex-shrink: 0; }
+
+      /* Radar stacked */
+      .radar-layout { grid-template-columns: 1fr; }
+      .radar-box { width: 100%; height: auto; max-width: 380px; }
+      .ac-table-wrap { overflow-x: auto; }
+      .ac-table { min-width: 320px; }
+
+      /* Weather stacked */
+      .weather-hero {
+        grid-template-columns: 1fr;
+        padding: 16px;
+        gap: 14px;
+      }
+      .wh-temp { font-size: 3.3rem; }
+      .wh-metrics { grid-template-columns: repeat(2, 1fr); }
+      .days-row {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(92px, 1fr);
+        overflow-x: auto;
+        padding-bottom: 4px;
+      }
+      .hourly-chart { height: 96px; }
+      .hourly-grid { grid-template-columns: repeat(4, 1fr); }
+
+      /* Markets 2x2 -> 1 col */
+      .markets-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+      }
+      .mkt-row {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 8px;
+      }
+      .mkt-spark-slot { display: none; }
+    }
   </style>
 </head>
 <body data-theme="day" data-ambient="cloudy">
@@ -708,33 +900,51 @@
               </div>
             </div>
 
-            <div class="card home-weather-card" id="home-weather-card" title="Открыть подробную погоду">
-              <div class="hw-main">
-                <div class="hw-left">
-                  <div class="weather-icon" id="hw-icon"></div>
-                  <div>
-                    <div class="temperature" id="hw-temp">--°</div>
-                    <div class="condition-line" id="hw-cond">Загрузка…</div>
+            <div class="card home-weather-group" id="home-weather-card" title="Открыть подробную погоду">
+              <div class="home-weather-card">
+                <div class="hw-main">
+                  <div class="hw-left">
+                    <div class="weather-icon" id="hw-icon"></div>
+                    <div>
+                      <div class="temperature" id="hw-temp">--°</div>
+                      <div class="condition-line" id="hw-cond">Загрузка…</div>
+                    </div>
+                  </div>
+                  <div class="hw-right">
+                    <div class="location" id="hw-city">—</div>
+                    <div class="sun-row">
+                      <span class="sun-item"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 6l3-3 3 3"/></svg><span id="hw-sunrise">--:--</span></span>
+                      <span class="sun-item"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round"><path d="M12 6V3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 3l3 3 3-3"/></svg><span id="hw-sunset">--:--</span></span>
+                    </div>
                   </div>
                 </div>
-                <div class="hw-right">
-                  <div class="location" id="hw-city">—</div>
-                  <div class="sun-row">
-                    <span class="sun-item"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 6l3-3 3 3"/></svg><span id="hw-sunrise">--:--</span></span>
-                    <span class="sun-item"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-linecap="round"><path d="M12 6V3"/><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M9 3l3 3 3-3"/></svg><span id="hw-sunset">--:--</span></span>
+                <div class="hw-metrics">
+                  <div class="metric"><span class="metric-label">Ощущ.</span><span class="metric-value" id="hw-feels">--°</span></div>
+                  <div class="metric">
+                    <span class="metric-label">Мин / Макс</span>
+                    <span class="metric-value" id="hw-minmax">--° / --°</span>
+                    <div class="temp-range"><div class="temp-range-fill"></div><div class="temp-range-dot" id="hw-dot"></div></div>
                   </div>
+                  <div class="metric"><span class="metric-label">Влажность</span><span class="metric-value" id="hw-hum">--%</span></div>
+                  <div class="metric"><span class="metric-label">Ветер</span><span class="metric-value" id="hw-wind">-- м/с</span></div>
                 </div>
               </div>
-              <div class="hw-metrics">
-                <div class="metric"><span class="metric-label">Ощущ.</span><span class="metric-value" id="hw-feels">--°</span></div>
-                <div class="metric">
-                  <span class="metric-label">Мин / Макс</span>
-                  <span class="metric-value" id="hw-minmax">--° / --°</span>
-                  <div class="temp-range"><div class="temp-range-fill"></div><div class="temp-range-dot" id="hw-dot"></div></div>
+              <div class="hfm-grid" id="hfm-grid"></div>
+            </div>
+          </div>
+
+          <div class="home-right">
+            <div class="card tasks-card">
+              <div class="card-header">
+                <div class="card-title">
+                  <span>Задачи на сегодня</span>
+                  <span class="tasks-count" id="ht-count">0</span>
+                  <span class="tasks-count overdue" id="ht-overdue" style="display:none;">0</span>
                 </div>
-                <div class="metric"><span class="metric-label">Влажность</span><span class="metric-value" id="hw-hum">--%</span></div>
-                <div class="metric"><span class="metric-label">Ветер</span><span class="metric-value" id="hw-wind">-- м/с</span></div>
+                <span class="tasks-url" id="ht-url"></span>
               </div>
+              <div class="task-alert" id="ht-alert" style="display:none;"></div>
+              <div class="tasks-list" id="ht-list"><div class="tasks-empty">Загрузка задач…</div></div>
             </div>
 
             <div class="card home-radar-mini" id="home-radar-mini" title="Открыть радар">
@@ -752,21 +962,6 @@
                 <div class="hrm-count-val" id="hrm-count">0</div>
                 <div class="hrm-count-lbl">в радиусе</div>
               </div>
-            </div>
-          </div>
-
-          <div class="home-right">
-            <div class="card tasks-card">
-              <div class="card-header">
-                <div class="card-title">
-                  <span>Задачи на сегодня</span>
-                  <span class="tasks-count" id="ht-count">0</span>
-                  <span class="tasks-count overdue" id="ht-overdue" style="display:none;">0</span>
-                </div>
-                <span class="tasks-url" id="ht-url"></span>
-              </div>
-              <div class="task-alert" id="ht-alert" style="display:none;"></div>
-              <div class="tasks-list" id="ht-list"><div class="tasks-empty">Загрузка задач…</div></div>
             </div>
           </div>
         </div>
@@ -1217,6 +1412,25 @@
       if (daily?.sunrise && daily?.sunset) {
         $("hw-sunrise").textContent = fmtIsoHm(daily.sunrise[0]);
         $("hw-sunset").textContent = fmtIsoHm(daily.sunset[0]);
+      }
+
+      // Home 4-day mini forecast strip (right column below tasks)
+      if (daily?.time?.length > 1) {
+        $("hfm-grid").innerHTML = daily.time.slice(1, 5).map((iso, idx) => {
+          const i = idx + 1;
+          const dInfo = describeWeather(daily.weather_code[i], true);
+          const maxD = Math.round(daily.temperature_2m_max[i]);
+          const minD = Math.round(daily.temperature_2m_min[i]);
+          const p = Math.round(daily.precipitation_probability_max?.[i] || 0);
+          return `
+            <div class="hfm-day">
+              <span class="hfm-name">${fmtShortDay(iso)}</span>
+              <div class="hfm-icon">${dInfo.icon}</div>
+              <div class="hfm-temps"><span class="hfm-max">${maxD}°</span><span class="hfm-min">${minD}°</span></div>
+              <span class="hfm-p">${p >= 15 ? `${p}%` : ""}</span>
+            </div>
+          `;
+        }).join("");
       }
 
       const tStr = state.weatherTs ? hmFmt.format(new Date(state.weatherTs)) : "--:--";
