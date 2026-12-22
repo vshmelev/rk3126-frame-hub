@@ -617,8 +617,9 @@
     .radar-layout {
       flex: 1;
       min-height: 0;
+      min-width: 0;
       display: grid;
-      grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
       gap: 16px;
     }
     .radar-full-card {
@@ -626,9 +627,11 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      min-width: 0;
+      overflow: hidden;
     }
-    .radar-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-    .radar-box { position: relative; height: 100%; max-height: 700px; max-width: 700px; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
+    .radar-stage { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .radar-box { position: relative; height: 100%; max-width: 100%; max-height: 700px; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
     .radar-disk-bg {
       position: absolute; width: 88%; height: 88%; border-radius: 50%;
       background: radial-gradient(circle at 50% 50%, rgba(108,180,255,0.12) 0%, rgba(108,180,255,0.03) 55%, transparent 78%), var(--radar-bg);
@@ -654,29 +657,30 @@
     }
     .rl-item { display: inline-flex; align-items: center; gap: 5px; }
     .rl-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-    .ac-cs-wrap { display: flex; flex-direction: column; gap: 1px; line-height: 1.18; }
-    .ac-sub { font-size: 0.7rem; color: var(--text-muted); font-weight: 500; }
+    .ac-cs-wrap { display: flex; flex-direction: column; gap: 1px; line-height: 1.18; min-width: 0; }
+    .ac-sub { font-size: 0.7rem; color: var(--text-muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
     .ac-air { font-size: 0.72rem; color: var(--text-secondary); font-weight: 500; margin-left: 6px; }
     .ac-mil {
       display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px;
       font-size: 0.62rem; font-weight: 700; background: rgba(255, 126, 117, 0.22); color: var(--down);
     }
-    .radar-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+    .radar-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
     .radar-stats-grid {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
       padding: 14px 16px;
+      min-width: 0;
     }
-    .rstat { padding: 10px 12px; border-radius: 13px; background: var(--surface-soft); display: flex; flex-direction: column; gap: 2px; }
+    .rstat { padding: 10px 12px; border-radius: 13px; background: var(--surface-soft); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .rstat-lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); }
     .rstat-val { font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; }
     .rstat-sub { font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ac-nav { font-size: 0.68rem; color: var(--text-muted); margin-left: 4px; font-weight: 400; }
     .ac-table tr.emergency td { background: rgba(255, 126, 117, 0.14); }
 
-    .aircraft-table-card { flex: 1; display: flex; flex-direction: column; padding: 14px 16px; gap: 10px; }
-    .ac-table-wrap { flex: 1; overflow-y: auto; min-height: 0; }
+    .aircraft-table-card { flex: 1; display: flex; flex-direction: column; padding: 14px 16px; gap: 10px; min-width: 0; overflow: hidden; }
+    .ac-table-wrap { flex: 1; overflow-y: auto; overflow-x: auto; min-height: 0; min-width: 0; max-width: 100%; }
     .ac-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     .ac-table th {
       text-align: left; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em;
@@ -688,6 +692,20 @@
     .ac-table tr.nearest td:first-child { color: var(--radar-plane-near); font-weight: 700; }
     .ac-table td:first-child { color: var(--text-primary); font-weight: 600; }
     .ac-table th.ac-right, .ac-table td.ac-right { text-align: right; }
+
+    /* Compact radar proportions on 1280x800 frame & medium laptops */
+    @media (max-width: 1360px) {
+      .radar-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); gap: 12px; }
+      .radar-full-card { padding: 12px 14px; }
+      .radar-side { gap: 10px; }
+      .radar-stats-grid { padding: 10px 12px; gap: 8px; }
+      .rstat { padding: 8px 10px; }
+      .rstat-val { font-size: 1.25rem; }
+      .aircraft-table-card { padding: 10px 12px; }
+      .ac-table th, .ac-table td { padding: 7px 5px; font-size: 0.82rem; }
+      .ac-sub { max-width: 185px; }
+      .ac-table .col-track { display: none; }
+    }
 
     /* =====================================================================
      * PAGE 3: WEATHER (7-day selectable + hourly breakdown)
@@ -1818,10 +1836,16 @@
       .filter-chip { white-space: nowrap; flex-shrink: 0; }
 
       /* Radar stacked */
-      .radar-layout { grid-template-columns: 1fr; }
-      .radar-box { width: 100%; height: auto; max-width: 380px; }
-      .ac-table-wrap { overflow-x: auto; }
-      .ac-table { min-width: 320px; }
+      #page-radar .page-header { flex-wrap: wrap; gap: 8px; }
+      .radar-layout { grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; }
+      .radar-full-card, .radar-side, .aircraft-table-card, .radar-stats-grid { min-width: 0; max-width: 100%; width: 100%; overflow: hidden; }
+      .radar-stage { width: 100%; min-width: 0; overflow: hidden; }
+      .radar-box { width: 100%; height: auto; max-width: 340px; max-height: 340px; margin: 0 auto; }
+      .ac-table-wrap { overflow-x: auto; max-width: 100%; }
+      .ac-table { min-width: 0; width: 100%; }
+      .ac-table th, .ac-table td { padding: 7px 4px; font-size: 0.8rem; }
+      .ac-sub { max-width: 145px; }
+      .ac-table .col-track, .ac-table .col-rssi, .ac-nav { display: none; }
 
       /* Weather stacked */
       .weather-hero {
@@ -2036,7 +2060,7 @@
               <div class="card-header"><span class="card-title">Борты в небе</span><span class="page-sub" id="rf-range-lbl">до 110 км</span></div>
               <div class="ac-table-wrap">
                 <table class="ac-table">
-                  <thead><tr><th>Рейс</th><th class="ac-right">Км</th><th class="ac-right">Высота</th><th class="ac-right">Скор.</th><th class="ac-right">Курс</th><th class="ac-right">Сигнал</th></tr></thead>
+                  <thead><tr><th>Рейс</th><th class="ac-right">Км</th><th class="ac-right">Высота</th><th class="ac-right">Скор.</th><th class="ac-right col-track">Курс</th><th class="ac-right col-rssi">Сигнал</th></tr></thead>
                   <tbody id="rf-tbody"><tr><td colspan="6" style="color:var(--text-muted); text-align:center; padding:18px;">Ожидание данных…</td></tr></tbody>
                 </table>
               </div>
@@ -3152,8 +3176,8 @@
             <td class="ac-right">${ac.distance_km.toFixed(0)}</td>
             <td class="ac-right" style="color:${altCol};">${ac.alt_m != null ? `${ac.alt_m.toLocaleString("ru-RU")} м${trend}${navHtml}` : "—"}</td>
             <td class="ac-right">${ac.speed_kmh != null ? `${ac.speed_kmh}` : "—"}</td>
-            <td class="ac-right">${Math.round(ac.track || 0)}°</td>
-            <td class="ac-right" style="color:var(--text-muted);">${rssiTxt}</td>
+            <td class="ac-right col-track">${Math.round(ac.track || 0)}°</td>
+            <td class="ac-right col-rssi" style="color:var(--text-muted);">${rssiTxt}</td>
           </tr>
         `;
       }).join("") : `<tr><td colspan="6" style="color:var(--text-muted); text-align:center; padding:18px;">Нет бортов в радиусе</td></tr>`;
