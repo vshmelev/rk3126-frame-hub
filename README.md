@@ -2,8 +2,6 @@
 
 Lightweight modular dashboard for **Android / Frameo digital photo frames** (10.1" `1280×800`, RK3126 and similar low-power hardware) and old Android tablets, powered by a **Raspberry Pi 4** using only the Python 3 standard library (no npm, pip, or heavy frameworks).
 
-![Dashboard (day mode)](docs/dashboard.png)
-
 ## Screenshots
 
 | Live ADS-B Radar (`South Focus`, `1280×800`) | Mobile Radar (`390×844`) |
