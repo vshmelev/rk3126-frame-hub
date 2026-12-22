@@ -3115,13 +3115,18 @@
       }).join("");
 
       // Full 2x2 markets page
+      const RANGE_LABELS = { "1d": "1д", "5d": "5д", "1mo": "1м", "3mo": "3м", "1y": "1г" };
+      const BASE_LABELS = { open: "с откр.", prev_close: "пред. закр.", range: "за период" };
+      const rKey = data.range || mOpts.range || "5d";
+      const bKey = data.change_base || mOpts.change_base || "open";
+      const grpBadge = `${RANGE_LABELS[rKey] || rKey} · ${BASE_LABELS[bKey] || bKey}`;
       const tsStr = data.updated_at ? hmFmt.format(new Date(data.updated_at * 1000)) : "--:--";
-      $("mp-updated").textContent = data.stale ? `Офлайн · данные от ${tsStr}` : `Обновлено в ${tsStr} · подсветка от ±${hotPct}%`;
+      $("mp-updated").textContent = data.stale ? `Офлайн · данные от ${tsStr}` : `Обновлено в ${tsStr} · % ${BASE_LABELS[bKey] || bKey} · подсветка от ±${hotPct}%`;
       $("mp-grid").innerHTML = pages.slice(0, 4).map((p) => `
         <div class="card mkt-group-card">
           <div class="card-header">
             <span class="card-title">${esc(p.title)}</span>
-            <span class="badge">${p.type === "screener" ? "скринер" : "5 дней"}</span>
+            <span class="badge">${p.type === "screener" ? "скринер" : esc(grpBadge)}</span>
           </div>
           <div class="mkt-list">
             ${(p.items || []).map((item) => {
@@ -4001,7 +4006,7 @@
           ensureWidget("radar", "radar", { range_km: 110, refresh_ms: 2000 }),
           ensureWidget("weather", "weather", { days: 7, refresh_min: 10, world_weather: [] }),
           ensureWidget("tasks", "tasks", { provider: "local", refresh_ms: 4000, home_limit: 4 }),
-          ensureWidget("markets", "markets", { refresh_min: 10, highlight_pct: 2.5, range: "5d", sparkline: true, home_page_id: "core", pages: [] }),
+          ensureWidget("markets", "markets", { refresh_min: 10, highlight_pct: 2.5, range: "5d", change_base: "open", sparkline: true, home_page_id: "core", pages: [] }),
           ensureWidget("homeassistant", "homeassistant", { refresh_sec: 15, tariff_pln_kwh: 0.97, fixed_monthly_pln: 32.0, entities: [], labels: {} }),
         ],
       };
@@ -4292,6 +4297,22 @@
           <div class="s-row">
             <div class="s-title">Финансы (4 группы)</div>
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <label class="s-label">% изменение
+                <select class="s-select" id="s-mkt-base">
+                  <option value="open"${(marketsW.options.change_base || "open") === "open" ? " selected" : ""}>С открытия сессии</option>
+                  <option value="prev_close"${marketsW.options.change_base === "prev_close" ? " selected" : ""}>От пред. закрытия</option>
+                  <option value="range"${marketsW.options.change_base === "range" ? " selected" : ""}>За весь период</option>
+                </select>
+              </label>
+              <label class="s-label">График
+                <select class="s-select" id="s-mkt-range">
+                  <option value="1d"${marketsW.options.range === "1d" ? " selected" : ""}>1 день</option>
+                  <option value="5d"${(marketsW.options.range || "5d") === "5d" ? " selected" : ""}>5 дней</option>
+                  <option value="1mo"${marketsW.options.range === "1mo" ? " selected" : ""}>1 месяц</option>
+                  <option value="3mo"${marketsW.options.range === "3mo" ? " selected" : ""}>3 месяца</option>
+                  <option value="1y"${marketsW.options.range === "1y" ? " selected" : ""}>1 год</option>
+                </select>
+              </label>
               <label class="s-label">Подсветка ≥ % <input class="s-input num" id="s-mkt-hot" type="number" step="0.5" min="0.1" max="50" value="${Number(marketsW.options.highlight_pct || 2.5)}" /></label>
               <label class="s-label">Полоса на главной
                 <select class="s-select" id="s-mkt-home">
@@ -4548,6 +4569,8 @@
       });
 
       // Markets bindings
+      $("s-mkt-base").addEventListener("change", (e) => { marketsW.options.change_base = e.target.value; markDirty(); });
+      $("s-mkt-range").addEventListener("change", (e) => { marketsW.options.range = e.target.value; markDirty(); });
       $("s-mkt-hot").addEventListener("input", (e) => { marketsW.options.highlight_pct = parseFloat(e.target.value) || 2.5; markDirty(); });
       $("s-mkt-home").addEventListener("change", (e) => { marketsW.options.home_page_id = e.target.value; markDirty(); });
       body.querySelectorAll("[data-mg-title]").forEach((inp) => inp.addEventListener("input", () => {

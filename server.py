@@ -318,6 +318,13 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
             if home_page_id not in page_ids and page_ids:
                 home_page_id = page_ids[0]
 
+            chart_range = str(opts.get("range") or "5d").strip()
+            if chart_range not in ("1d", "5d", "1mo", "3mo", "1y"):
+                chart_range = "5d"
+            change_base = str(opts.get("change_base") or "open").strip()
+            if change_base not in ("open", "prev_close", "range"):
+                change_base = "open"
+
             widgets.append({
                 "id": wid,
                 "type": "markets",
@@ -325,7 +332,8 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
                 "options": {
                     "refresh_min": _clamp_int(opts.get("refresh_min", 10), 5, 60, 10),
                     "highlight_pct": round(_clamp_float(opts.get("highlight_pct", 2.5), 0.1, 50.0, 2.5), 2),
-                    "range": str(opts.get("range") or "5d"),
+                    "range": chart_range,
+                    "change_base": change_base,
                     "sparkline": bool(opts.get("sparkline", True)),
                     "home_page_id": home_page_id,
                     "pages": m_pages,
