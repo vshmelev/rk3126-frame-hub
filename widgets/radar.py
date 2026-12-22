@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
 import threading
@@ -19,6 +20,11 @@ AIRCRAFT_FILES = (
     Path("/run/dump1090-mutability/aircraft.json"),
     Path("/var/run/dump1090-fa/aircraft.json"),
     Path("/usr/lib/fr24/public_html/data/aircraft.json"),
+)
+OUTLINE_FILE = Path("/run/readsb/outline.json")
+STATS_FILE = Path("/run/readsb/stats.json")
+TAR1090_DB_DIRS = (
+    Path("/usr/local/share/tar1090/git-db/db"),
 )
 AIRCRAFT_URLS = (
     "http://127.0.0.1:8080/data/aircraft.json",
@@ -89,6 +95,125 @@ class RadarService:
         self._fr24_status = "offline"
         self._boot_ts = time.time()
         self._ac_memory: dict[str, dict[str, Any]] = {}
+        self._trails: dict[str, list[list[float]]] = {}
+        self._outline_ts = 0.0
+        self._outline_pts: list[list[float]] = []
+        self._stats_ts = 0.0
+        self._msgs_per_sec: float | None = None
+        self._db_dir: Path | None = next((p for p in TAR1090_DB_DIRS if p.is_dir()), None)
+        self._db_cache: dict[str, dict[str, Any]] = {}
+        self._ac_meta_cache: dict[str, dict[str, Any]] = {}
+
+    def _load_db_shard(self, prefix: str) -> dict[str, Any]:
+        if prefix in self._db_cache:
+            return self._db_cache[prefix]
+        if self._db_dir is None:
+            return {}
+        path = self._db_dir / f"{prefix}.js"
+        if not path.is_file():
+            self._db_cache[prefix] = {}
+            return {}
+        try:
+            raw = path.read_bytes()
+            txt = gzip.decompress(raw).decode("utf-8", errors="ignore") if raw[:2] == b"\x1f\x8b" else raw.decode("utf-8", errors="ignore")
+            data = json.loads(txt)
+            if not isinstance(data, dict):
+                data = {}
+        except Exception:
+            data = {}
+        if len(self._db_cache) > 40:
+            self._db_cache.clear()
+        self._db_cache[prefix] = data
+        return data
+
+    def _lookup_aircraft_meta(self, hex_code: str) -> dict[str, Any]:
+        hx = hex_code.upper().lstrip("~")
+        if not hx or self._db_dir is None:
+            return {}
+        if hx in self._ac_meta_cache:
+            return self._ac_meta_cache[hx]
+        result: dict[str, Any] = {}
+        for plen in (1, 2, 3, 4):
+            if len(hx) <= plen:
+                break
+            pref = hx[:plen]
+            rem = hx[plen:]
+            shard = self._load_db_shard(pref)
+            if not shard:
+                continue
+            entry = shard.get(rem)
+            if isinstance(entry, list) and entry:
+                reg = str(entry[0] or "").strip() if len(entry) > 0 else ""
+                type_code = str(entry[1] or "").strip() if len(entry) > 1 else ""
+                flags = str(entry[2] or "") if len(entry) > 2 else ""
+                desc = str(entry[3] or "").strip() if len(entry) > 3 and entry[3] else ""
+                mil = False
+                if flags:
+                    try:
+                        mil = bool(int(flags, 16) & 1)
+                    except ValueError:
+                        mil = False
+                result = {"reg": reg, "type_code": type_code, "type_desc": desc, "military": mil}
+                break
+            children = shard.get("children")
+            if isinstance(children, list) and hx[: plen + 1] not in children:
+                break
+        if len(self._ac_meta_cache) > 512:
+            self._ac_meta_cache.clear()
+        self._ac_meta_cache[hx] = result
+        return result
+
+    def _read_msgs_per_sec(self) -> float | None:
+        now = time.time()
+        if now - self._stats_ts < 10.0:
+            return self._msgs_per_sec
+        self._stats_ts = now
+        if not STATS_FILE.is_file():
+            self._msgs_per_sec = None
+            return None
+        try:
+            d = json.loads(STATS_FILE.read_text(encoding="utf-8", errors="ignore"))
+            msgs = (d.get("last1min") or {}).get("messages")
+            if isinstance(msgs, (int, float)):
+                self._msgs_per_sec = round(float(msgs) / 60.0, 1)
+        except Exception:
+            pass
+        return self._msgs_per_sec
+
+    def _read_outline(self, home_lat: float, home_lon: float) -> list[list[float]]:
+        now = time.time()
+        if now - self._outline_ts < 30.0:
+            return self._outline_pts
+        self._outline_ts = now
+        if not OUTLINE_FILE.is_file():
+            self._outline_pts = []
+            return []
+        try:
+            d = json.loads(OUTLINE_FILE.read_text(encoding="utf-8", errors="ignore"))
+            raw_pts = ((d.get("actualRange") or {}).get("last24h") or {}).get("points") or []
+            polar: list[tuple[float, float]] = []
+            for p in raw_pts:
+                if not isinstance(p, (list, tuple)) or len(p) < 2:
+                    continue
+                dist_km, brg = haversine_km_and_bearing(home_lat, home_lon, float(p[0]), float(p[1]))
+                polar.append((brg, dist_km))
+            if not polar:
+                self._outline_pts = []
+                return []
+            # Bucket into 36 angular sectors (10 deg each) taking max range per sector for a clean polygon
+            buckets: list[float] = [0.0] * 36
+            for brg, dk in polar:
+                idx = int(brg // 10.0) % 36
+                if dk > buckets[idx]:
+                    buckets[idx] = dk
+            out: list[list[float]] = []
+            for idx, dk in enumerate(buckets):
+                if dk > 0.5:
+                    out.append([round(dk, 1), round(idx * 10.0 + 5.0, 1)])
+            self._outline_pts = out
+        except Exception:
+            pass
+        return self._outline_pts
 
     def _reset_if_new_day(self) -> None:
         today = today_iso(self.location.get_timezone())
@@ -207,25 +332,43 @@ class RadarService:
                     }
 
                     callsign = str(item.get("flight", "")).strip() or hex_code.upper()
+                    alt_m = round(alt_ft * 0.3048) if alt_ft is not None else None
+                    meta = self._lookup_aircraft_meta(hex_code)
+
+                    # Append to compact trail (max 14 pts, skip if moved < 0.7 km)
+                    tr = self._trails.setdefault(hex_code, [])
+                    if not tr or (abs(tr[-1][0] - dist_km) + abs(tr[-1][1] - bearing) * 0.5) >= 0.7:
+                        tr.append([round(dist_km, 1), round(bearing, 1), alt_m or 0])
+                        if len(tr) > 14:
+                            del tr[:-14]
+
                     aircraft.append({
                         "hex": hex_code,
                         "callsign": callsign,
+                        "reg": meta.get("reg", ""),
+                        "type_code": meta.get("type_code", ""),
+                        "type_desc": meta.get("type_desc", ""),
+                        "military": bool(meta.get("military", False)),
                         "lat": round(lat_f, 4),
                         "lon": round(lon_f, 4),
                         "distance_km": round(dist_km, 1),
                         "bearing_deg": round(bearing, 1),
                         "alt_ft": alt_ft,
-                        "alt_m": round(alt_ft * 0.3048) if alt_ft is not None else None,
+                        "alt_m": alt_m,
                         "speed_kmh": round(gs_kt * 1.852) if gs_kt is not None else None,
                         "track": round(track, 1) if track is not None else 0.0,
                         "vr_fpm": int(vr_fpm or 0),
                         "squawk": squawk,
                         "rssi": rssi,
+                        "trail": list(tr),
                     })
 
                 if len(self._ac_memory) > 256:
                     cutoff = now_ts - 180.0
                     self._ac_memory = {k: v for k, v in self._ac_memory.items() if v.get("ts", 0.0) >= cutoff}
+                active_hex = {a["hex"] for a in aircraft}
+                if len(self._trails) > 128:
+                    self._trails = {k: v for k, v in self._trails.items() if k in active_hex}
 
                 aircraft.sort(key=lambda a: a["distance_km"])
                 visible = [a for a in aircraft if a["distance_km"] <= max_km]
@@ -234,8 +377,10 @@ class RadarService:
                     "total_tracked": len(aircraft),
                     "seen_today": len(self.seen_hex),
                     "max_range_km": round(self.max_range_km, 1),
+                    "msgs_per_sec": self._read_msgs_per_sec(),
                     "fr24_status": self._check_fr24_status(),
                 }
+                outline = self._read_outline(home_lat, home_lon)
 
             return {
                 "mode": "live",
@@ -244,6 +389,7 @@ class RadarService:
                 "range_km": max_km,
                 "aircraft": visible,
                 "nearest": aircraft[0] if aircraft else None,
+                "outline": outline,
                 "stats": stats,
                 "timestamp": int(now_ts),
             }

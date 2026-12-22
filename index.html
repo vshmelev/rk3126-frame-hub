@@ -641,6 +641,25 @@
     .plane-icon { transition: transform 1.2s linear; will-change: transform; }
     .pulse-ring { transform-box: fill-box; transform-origin: center; animation: pulseRing 2.4s ease-out infinite; }
 
+    .radar-legend {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .rl-item { display: inline-flex; align-items: center; gap: 5px; }
+    .rl-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .ac-cs-wrap { display: flex; flex-direction: column; gap: 1px; line-height: 1.15; }
+    .ac-sub { font-size: 0.7rem; color: var(--text-muted); font-weight: 500; }
+    .ac-mil {
+      display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px;
+      font-size: 0.62rem; font-weight: 700; background: rgba(255, 126, 117, 0.22); color: var(--down);
+    }
     .radar-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
     .radar-stats-grid {
       display: grid;
@@ -1932,11 +1951,20 @@
                   <text x="200" y="394" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">Ю</text>
                   <text x="11" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">З</text>
                   <text x="389" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">В</text>
+                  <polygon id="rf-outline" points="" fill="rgba(108,180,255,0.065)" stroke="rgba(108,180,255,0.34)" stroke-width="1.2" stroke-linejoin="round" style="display:none;" />
+                  <g id="rf-trails"></g>
                   <g id="rf-planes"></g>
                   <circle cx="200" cy="200" r="4.5" fill="var(--accent)" />
                   <circle cx="200" cy="200" r="8" fill="none" stroke="var(--accent)" stroke-width="1.2" opacity="0.55" />
                 </svg>
               </div>
+            </div>
+            <div class="radar-legend" aria-label="Легенда высот">
+              <span class="rl-item"><i class="rl-dot" style="background:#ff9f43;"></i>&lt; 1.5 км</span>
+              <span class="rl-item"><i class="rl-dot" style="background:#ffd166;"></i>1.5–4.5 км</span>
+              <span class="rl-item"><i class="rl-dot" style="background:#4cc9f0;"></i>4.5–8.5 км</span>
+              <span class="rl-item"><i class="rl-dot" style="background:#9b87ff;"></i>&gt; 8.5 км</span>
+              <span class="rl-item" id="rf-outline-leg" style="display:none;"><i class="rl-dot" style="background:rgba(108,180,255,0.45);border-radius:2px;"></i>Покрытие 24ч</span>
             </div>
           </div>
 
@@ -2847,6 +2875,15 @@
       return { g, pulse, iconG, leader, plane, label, track: null };
     }
 
+    const altColor = (altM, isNight) => {
+      if (isNight) return "var(--radar-plane)";
+      if (altM == null) return "#7fd4ff";
+      if (altM < 1500) return "#ff9f43";
+      if (altM < 4500) return "#ffd166";
+      if (altM < 8500) return "#4cc9f0";
+      return "#9b87ff";
+    };
+
     function renderRadar() {
       const data = state.radarData;
       if (!data) return;
@@ -2857,7 +2894,9 @@
       $("rf-r1").textContent = `${Math.round(maxKm * 0.27)} км`;
       $("rf-r2").textContent = `${Math.round(maxKm * 0.55)} км`;
       $("rf-r3").textContent = `${Math.round(maxKm * 0.91)} км`;
-      $("rf-range-lbl").textContent = `до ${Math.round(maxKm)} км`;
+      $("rf-range-lbl").textContent = isLive && st.msgs_per_sec != null
+        ? `до ${Math.round(maxKm)} км · ${st.msgs_per_sec} msg/s`
+        : `до ${Math.round(maxKm)} км`;
 
       const badgeTxt = isLive ? "LIVE ADS-B" : "ДЕМО · ждём антенну";
       $("hrm-badge").className = isLive ? "badge live" : "badge";
@@ -2885,7 +2924,8 @@
         const parts = [`${nearest.distance_km.toFixed(0)} км`];
         if (nearest.alt_m != null) parts.push(`${nearest.alt_m.toLocaleString("ru-RU")} м`);
         if (nearest.speed_kmh != null) parts.push(`${nearest.speed_kmh} км/ч`);
-        $("hrm-cs").textContent = nearest.callsign || "—";
+        const csLabel = nearest.type_code ? `${nearest.callsign || "—"} · ${nearest.type_code}` : (nearest.callsign || "—");
+        $("hrm-cs").textContent = csLabel;
         $("hrm-meta").textContent = parts.join(" · ");
       } else {
         $("hrm-cs").textContent = "—";
@@ -2894,6 +2934,40 @@
 
       updateNavBadges();
       if (state.activePage !== "radar") return;
+
+      // Actual 24h antenna reception outline polygon (from /run/readsb/outline.json)
+      const outlineEl = $("rf-outline");
+      const outlineLeg = $("rf-outline-leg");
+      const outlinePts = Array.isArray(data.outline) ? data.outline : [];
+      if (isLive && outlinePts.length >= 3) {
+        const poly = outlinePts.map(([dk, brg]) => {
+          const r = Math.min(1, dk / maxKm) * 176;
+          const rad = (brg * Math.PI) / 180;
+          return `${(200 + r * Math.sin(rad)).toFixed(1)},${(200 - r * Math.cos(rad)).toFixed(1)}`;
+        }).join(" ");
+        outlineEl.setAttribute("points", poly);
+        outlineEl.style.display = "";
+        if (outlineLeg) outlineLeg.style.display = "inline-flex";
+      } else {
+        outlineEl.style.display = "none";
+        if (outlineLeg) outlineLeg.style.display = "none";
+      }
+
+      const isNight = document.body.getAttribute("data-theme") === "night";
+      const trailsLayer = $("rf-trails");
+      if (trailsLayer) {
+        trailsLayer.innerHTML = list.map((ac) => {
+          const tr = ac.trail;
+          if (!Array.isArray(tr) || tr.length < 2) return "";
+          const ptsStr = tr.map(([dk, brg]) => {
+            const r = Math.min(1, dk / maxKm) * 176;
+            const rad = (brg * Math.PI) / 180;
+            return `${(200 + r * Math.sin(rad)).toFixed(1)},${(200 - r * Math.cos(rad)).toFixed(1)}`;
+          }).join(" ");
+          const col = altColor(ac.alt_m, isNight);
+          return `<polyline points="${ptsStr}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.52"/>`;
+        }).join("");
+      }
 
       const layer = $("rf-planes");
       const seen = new Set();
@@ -2919,12 +2993,13 @@
           e.iconG.style.transform = `rotate(${e.track.toFixed(1)}deg)`;
         }
         e.pulse.style.display = isNear ? "" : "none";
-        const col = isNear ? "var(--radar-plane-near)" : "var(--radar-plane)";
+        const col = ac.military && !isNight ? "#ff7e75" : altColor(ac.alt_m, isNight);
         e.plane.setAttribute("fill", col); e.leader.setAttribute("stroke", col);
-        e.label.setAttribute("fill", isNear ? "var(--radar-plane-near)" : "var(--radar-label)");
+        e.label.setAttribute("fill", isNear ? "#ffffff" : "var(--radar-label)");
         e.label.setAttribute("font-size", isNear ? "12" : "10.5");
         e.label.setAttribute("font-weight", isNear ? "700" : "500");
-        if (e.label.textContent !== (ac.callsign || "")) e.label.textContent = ac.callsign || "";
+        const tag = ac.type_code ? `${ac.callsign || ""} ${ac.type_code}`.trim() : (ac.callsign || "");
+        if (e.label.textContent !== tag) e.label.textContent = tag;
       });
       for (const [k, e] of planeNodes.entries()) {
         if (!seen.has(k)) { if (e.g.parentNode) e.g.parentNode.removeChild(e.g); planeNodes.delete(k); }
@@ -2938,11 +3013,18 @@
       $("rf-tbody").innerHTML = list.length ? list.map((ac, idx) => {
         const trend = ac.vr_fpm > 200 ? " ↑" : (ac.vr_fpm < -200 ? " ↓" : "");
         const rssiTxt = ac.rssi != null ? `${ac.rssi.toFixed(1)} дБ` : "—";
+        const altCol = altColor(ac.alt_m, isNight);
+        const subParts = [ac.type_code, ac.reg].filter(Boolean);
         return `
           <tr class="${idx === 0 ? "nearest" : ""}">
-            <td>${esc(ac.callsign || ac.hex)}</td>
+            <td>
+              <div class="ac-cs-wrap">
+                <span><span class="rl-dot" style="background:${ac.military && !isNight ? "#ff7e75" : altCol};margin-right:6px;vertical-align:middle;"></span>${esc(ac.callsign || ac.hex)}${ac.military ? `<span class="ac-mil">MIL</span>` : ""}</span>
+                ${subParts.length ? `<span class="ac-sub">${esc(subParts.join(" · "))}</span>` : ""}
+              </div>
+            </td>
             <td class="ac-right">${ac.distance_km.toFixed(0)}</td>
-            <td class="ac-right">${ac.alt_m != null ? `${ac.alt_m.toLocaleString("ru-RU")} м${trend}` : "—"}</td>
+            <td class="ac-right" style="color:${altCol};">${ac.alt_m != null ? `${ac.alt_m.toLocaleString("ru-RU")} м${trend}` : "—"}</td>
             <td class="ac-right">${ac.speed_kmh != null ? `${ac.speed_kmh}` : "—"}</td>
             <td class="ac-right">${Math.round(ac.track || 0)}°</td>
             <td class="ac-right" style="color:var(--text-muted);">${rssiTxt}</td>
