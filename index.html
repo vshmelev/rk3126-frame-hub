@@ -680,14 +680,14 @@
 
     .hourly-card {
       flex: 1;
-      padding: 16px 20px 16px;
+      padding: 14px 18px 14px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 12px;
+      gap: 8px;
       min-height: 0;
     }
-    .hourly-chart { width: 100%; flex: 1; min-height: 110px; max-height: 200px; display: block; }
+    .hourly-chart { width: 100%; flex: 1; min-height: 92px; max-height: 145px; display: block; }
     .hourly-grid {
       flex: 0 0 auto;
       display: grid;
@@ -697,21 +697,54 @@
     }
     .hour-tile {
       background: var(--surface-soft);
-      border-radius: 13px;
-      padding: 11px 6px;
+      border-radius: 12px;
+      padding: 8px 5px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 5px;
+      gap: 3px;
       font-variant-numeric: tabular-nums;
     }
-    .hour-time { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
-    .hour-icon { width: 28px; height: 28px; }
+    .hour-time { font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
+    .hour-icon { width: 25px; height: 25px; }
     .hour-icon svg { width: 100%; height: 100%; }
-    .hour-temp { font-size: 1.15rem; font-weight: 700; }
-    .hour-meta { font-size: 0.72rem; color: var(--accent); min-height: 1em; }
-    .hour-wind { font-size: 0.7rem; color: var(--text-muted); }
+    .hour-temp { font-size: 1.08rem; font-weight: 700; }
+    .hour-meta { font-size: 0.7rem; color: var(--accent); min-height: 1em; }
+    .hour-wind { font-size: 0.68rem; color: var(--text-muted); }
+
+    .world-weather-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .world-weather-row:empty { display: none; }
+    .ww-card {
+      padding: 11px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .ww-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+    .ww-icon { width: 42px; height: 42px; flex-shrink: 0; }
+    .ww-icon svg { width: 100%; height: 100%; }
+    body[data-theme="night"] .ww-icon svg { opacity: 0.5; filter: saturate(0.45); }
+    .ww-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .ww-city-line { display: flex; align-items: baseline; gap: 7px; }
+    .ww-city { font-size: 1rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ww-time { font-size: 0.76rem; color: var(--text-muted); white-space: nowrap; }
+    .ww-cond { font-size: 0.8rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ww-right { text-align: right; flex-shrink: 0; }
+    .ww-temp { font-size: 1.75rem; font-weight: 700; line-height: 1; color: var(--text-primary); }
+    .ww-meta { font-size: 0.74rem; color: var(--text-muted); margin-top: 3px; white-space: nowrap; }
 
     /* =====================================================================
      * PAGE 4: TASKS (full-screen with filters)
@@ -917,6 +950,7 @@
       }
       .hourly-chart { height: 110px; flex: none; }
       .hourly-grid { grid-template-columns: repeat(4, 1fr); }
+      .world-weather-row { grid-template-columns: 1fr; }
 
       /* Markets 2x2 -> 1 col */
       .markets-grid {
@@ -1118,6 +1152,8 @@
           <svg class="hourly-chart" id="wp-chart" viewBox="0 0 1120 150" preserveAspectRatio="xMidYMid meet"></svg>
           <div class="hourly-grid" id="wp-hourly-grid"></div>
         </div>
+
+        <div class="world-weather-row" id="wp-world" aria-label="Погода в других городах"></div>
       </section>
 
       <!-- PAGE 4: TASKS -->
@@ -1207,6 +1243,7 @@
       activePage: "home",
       idleTimer: null,
       weatherData: null, weatherTs: null, weatherStale: false, selectedDayIdx: 0,
+      worldWeatherData: null,
       radarData: null,
       tasks: [], taskFilter: "all",
       marketsData: null,
@@ -1298,7 +1335,7 @@
       });
       if (pageId === "radar") fetchRadar();
       if (pageId === "markets") renderMarkets();
-      if (pageId === "weather") renderWeather();
+      if (pageId === "weather") { renderWeather(); renderWorldWeather(); }
       if (pageId === "tasks") renderTasks();
       resetIdleTimer();
     }
@@ -1593,6 +1630,96 @@
         });
         renderHourly(state.selectedDayIdx);
       }
+    }
+
+    function getWorldWeatherCities() {
+      const list = getWidgetOpts("weather").world_weather;
+      return Array.isArray(list) ? list.filter((c) => c && c.lat != null && c.lon != null).slice(0, 3) : [];
+    }
+
+    function renderWorldWeather() {
+      const wrap = $("wp-world");
+      const cities = getWorldWeatherCities();
+      if (!cities.length) {
+        wrap.innerHTML = "";
+        return;
+      }
+      wrap.style.gridTemplateColumns = `repeat(${cities.length}, minmax(0, 1fr))`;
+      const results = state.worldWeatherData || [];
+      const now = new Date();
+      wrap.innerHTML = cities.map((c, idx) => {
+        let localHm = "";
+        if (c.timezone) {
+          try {
+            localHm = new Intl.DateTimeFormat("ru-RU", {
+              timeZone: c.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+            }).format(now);
+          } catch (_) {}
+        }
+        const entry = results[idx];
+        const cur = entry && entry.current;
+        const daily = entry && entry.daily;
+        if (!cur) {
+          return `
+            <div class="card ww-card">
+              <div class="ww-left">
+                <div class="ww-icon">${WEATHER_ICONS.cloud}</div>
+                <div class="ww-info">
+                  <div class="ww-city-line"><span class="ww-city">${esc(c.label)}</span>${localHm ? `<span class="ww-time">${esc(localHm)}</span>` : ""}</div>
+                  <span class="ww-cond">Загрузка…</span>
+                </div>
+              </div>
+              <div class="ww-right"><div class="ww-temp">--°</div></div>
+            </div>
+          `;
+        }
+        const info = describeWeather(cur.weather_code, cur.is_day === 1);
+        const minMax = (daily?.temperature_2m_min && daily?.temperature_2m_max)
+          ? `${Math.round(daily.temperature_2m_min[0])}° / ${Math.round(daily.temperature_2m_max[0])}°`
+          : "";
+        return `
+          <div class="card ww-card">
+            <div class="ww-left">
+              <div class="ww-icon">${info.icon}</div>
+              <div class="ww-info">
+                <div class="ww-city-line"><span class="ww-city">${esc(c.label)}</span>${localHm ? `<span class="ww-time">${esc(localHm)}</span>` : ""}</div>
+                <span class="ww-cond">${esc(info.label)}</span>
+              </div>
+            </div>
+            <div class="ww-right">
+              <div class="ww-temp">${Math.round(cur.temperature_2m)}°</div>
+              <div class="ww-meta">${minMax}${minMax ? " · " : ""}${cur.wind_speed_10m.toFixed(1)} м/с</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function fetchWorldWeather() {
+      const cities = getWorldWeatherCities();
+      if (!cities.length) {
+        state.worldWeatherData = null;
+        renderWorldWeather();
+        return;
+      }
+      const lats = cities.map((c) => encodeURIComponent(c.lat)).join(",");
+      const lons = cities.map((c) => encodeURIComponent(c.lon)).join(",");
+      const tzs = cities.map((c) => encodeURIComponent(c.timezone || "auto")).join(",");
+      const url =
+        "https://api.open-meteo.com/v1/forecast" +
+        `?latitude=${lats}&longitude=${lons}` +
+        "&current=temperature_2m,weather_code,wind_speed_10m,is_day" +
+        "&daily=temperature_2m_max,temperature_2m_min" +
+        "&wind_speed_unit=ms&forecast_days=1" +
+        `&timezone=${tzs}`;
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) return;
+        const payload = await res.json();
+        state.worldWeatherData = Array.isArray(payload) ? payload : [payload];
+        try { localStorage.setItem("frame_hub_world_weather_v1", JSON.stringify(state.worldWeatherData)); } catch (_) {}
+        renderWorldWeather();
+      } catch (_) {}
     }
 
     async function fetchWeather() {
@@ -2011,6 +2138,7 @@
       renderNavRail();
       updateClock();
       renderWeather();
+      renderWorldWeather();
       renderRadar();
       renderTasks();
       renderMarkets();
@@ -2018,6 +2146,7 @@
       if (`${state.config.lat},${state.config.lon}` !== prevCoords && state.config.lat != null) {
         fetchWeather();
       }
+      fetchWorldWeather();
     }
 
     async function fetchConfig() {
@@ -2048,6 +2177,11 @@
       if (cW && cW.data && cW.ts) { state.weatherData = cW.data; state.weatherTs = cW.ts; state.weatherStale = true; }
     } catch (_) {}
 
+    try {
+      const cWW = JSON.parse(localStorage.getItem("frame_hub_world_weather_v1") || "null");
+      if (Array.isArray(cWW)) state.worldWeatherData = cWW;
+    } catch (_) {}
+
     renderNavRail();
     switchPage(state.config.layout?.default_page || "home");
     updateClock();
@@ -2058,6 +2192,8 @@
     setInterval(fetchConfig, CONFIG_REFRESH_MS);
     fetchWeather();
     setInterval(fetchWeather, 10 * 60 * 1000);
+    fetchWorldWeather();
+    setInterval(fetchWorldWeather, 10 * 60 * 1000);
     fetchRadar();
     setInterval(fetchRadar, 2000);
     fetchTasks();

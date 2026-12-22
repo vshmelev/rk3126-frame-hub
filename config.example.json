@@ -42,7 +42,12 @@
       "enabled": true,
       "options": {
         "days": 7,
-        "refresh_min": 10
+        "refresh_min": 10,
+        "world_weather": [
+          { "label": "Минск", "lat": 53.9006, "lon": 27.5590, "timezone": "Europe/Minsk" },
+          { "label": "Скалея", "lat": 39.8147, "lon": 15.7924, "timezone": "Europe/Rome" },
+          { "label": "Нью-Йорк", "lat": 40.7128, "lon": -74.0060, "timezone": "America/New_York" }
+        ]
       }
     },
     {
