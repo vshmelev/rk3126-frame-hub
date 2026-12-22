@@ -33,6 +33,8 @@ AIRPORT_COORDS_FILES = (
 TAR1090_RUN_DIR = Path("/run/tar1090")
 ADSBDB_CALLSIGN_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
 ADSBDB_AIRCRAFT_URL = "https://api.adsbdb.com/v0/aircraft/{ident}"
+HEXDB_ROUTE_URL = "https://hexdb.io/api/v1/route/icao/{callsign}"
+HEXDB_AIRPORT_URL = "https://hexdb.io/api/v1/airport/icao/{icao}"
 EMERGENCY_SQUAWKS = {
     "7700": "ЧС",
     "7600": "Связь",
@@ -182,6 +184,7 @@ class RadarService:
         self._route_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._route_inflight: set[str] = set()
         self._ac_detail_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._ap_info_cache: dict[str, dict[str, str]] = {}
         self._airport_key: tuple[float, float, int] | None = None
         self._airport_data: dict[str, Any] | None = None
         self._airports_raw: dict[str, Any] | None = None
@@ -388,33 +391,95 @@ class RadarService:
         )
         return self._airport_data
 
+    def _short_airport_label(self, name: str) -> str:
+        s = re.sub(r"\s*\([^)]*\)", "", name or "").strip()
+        for tok in ("International Airport", "Copernicus Airport", "Chopin Airport", "Airport"):
+            s = s.replace(tok, "")
+        return re.sub(r"\s+", " ", s).strip()
+
+    def _lookup_hexdb_airport(self, icao: str) -> dict[str, str]:
+        code = (icao or "").strip().upper()
+        if not code:
+            return {"code": "", "city": ""}
+        with self._route_lock:
+            cached = self._ap_info_cache.get(code)
+            if cached is not None:
+                return cached
+        res = {"code": code, "city": ""}
+        try:
+            url = HEXDB_AIRPORT_URL.format(icao=urllib.request.quote(code, safe=""))
+            req = urllib.request.Request(url, headers={"User-Agent": "rk3126-frame-hub"})
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                if resp.status == 200:
+                    d = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                    iata = str(d.get("iata") or "").strip().upper()
+                    ap_name = self._short_airport_label(str(d.get("airport") or ""))
+                    res = {"code": iata or code, "city": ap_name}
+        except Exception:
+            pass
+        with self._route_lock:
+            if len(self._ap_info_cache) > 512:
+                self._ap_info_cache.clear()
+            self._ap_info_cache[code] = res
+        return res
+
     def _fetch_route_worker(self, cs: str) -> None:
         info: dict[str, Any] = {}
+        # 1. Primary: hexdb.io (significantly fresher for European alphanumeric callsigns)
         try:
-            url = ADSBDB_CALLSIGN_URL.format(callsign=urllib.request.quote(cs, safe=""))
+            url = HEXDB_ROUTE_URL.format(callsign=urllib.request.quote(cs, safe=""))
             req = urllib.request.Request(url, headers={"User-Agent": "rk3126-frame-hub"})
             with urllib.request.urlopen(req, timeout=4.0) as resp:
                 if resp.status == 200:
                     payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
-                    fr = (payload.get("response") or {}).get("flightroute") or {}
-                    if isinstance(fr, dict) and fr:
-                        orig = fr.get("origin") or {}
-                        dest = fr.get("destination") or {}
-                        air = fr.get("airline") or {}
-                        o_code = str(orig.get("iata_code") or orig.get("icao_code") or "").strip()
-                        d_code = str(dest.get("iata_code") or dest.get("icao_code") or "").strip()
-                        if o_code and d_code:
-                            info = {
-                                "origin": o_code,
-                                "origin_city": str(orig.get("municipality") or "").strip(),
-                                "destination": d_code,
-                                "destination_city": str(dest.get("municipality") or "").strip(),
-                                "route": f"{o_code} → {d_code}",
-                                "airline_api": str(air.get("name") or "").strip(),
-                                "callsign_iata": str(fr.get("callsign_iata") or "").strip(),
-                            }
+                    rt_str = str(payload.get("route") or "").strip().upper()
+                    parts = [p.strip() for p in rt_str.split("-") if p.strip()]
+                    if len(parts) >= 2:
+                        orig = self._lookup_hexdb_airport(parts[0])
+                        dest = self._lookup_hexdb_airport(parts[-1])
+                        o_code = orig["code"] or parts[0]
+                        d_code = dest["code"] or parts[-1]
+                        info = {
+                            "origin": o_code,
+                            "origin_city": orig["city"],
+                            "destination": d_code,
+                            "destination_city": dest["city"],
+                            "route": f"{o_code} → {d_code}",
+                            "airline_api": "",
+                            "callsign_iata": "",
+                            "route_source": "hexdb",
+                        }
         except Exception:
             info = {}
+
+        # 2. Fallback: api.adsbdb.com when hexdb returns 404/empty
+        if not info:
+            try:
+                url = ADSBDB_CALLSIGN_URL.format(callsign=urllib.request.quote(cs, safe=""))
+                req = urllib.request.Request(url, headers={"User-Agent": "rk3126-frame-hub"})
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    if resp.status == 200:
+                        payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                        fr = (payload.get("response") or {}).get("flightroute") or {}
+                        if isinstance(fr, dict) and fr:
+                            orig = fr.get("origin") or {}
+                            dest = fr.get("destination") or {}
+                            air = fr.get("airline") or {}
+                            o_code = str(orig.get("iata_code") or orig.get("icao_code") or "").strip()
+                            d_code = str(dest.get("iata_code") or dest.get("icao_code") or "").strip()
+                            if o_code and d_code:
+                                info = {
+                                    "origin": o_code,
+                                    "origin_city": str(orig.get("municipality") or "").strip(),
+                                    "destination": d_code,
+                                    "destination_city": str(dest.get("municipality") or "").strip(),
+                                    "route": f"{o_code} → {d_code}",
+                                    "airline_api": str(air.get("name") or "").strip(),
+                                    "callsign_iata": str(fr.get("callsign_iata") or "").strip(),
+                                    "route_source": "adsbdb",
+                                }
+            except Exception:
+                info = {}
         with self._route_lock:
             if len(self._route_cache) > 256:
                 self._route_cache.clear()

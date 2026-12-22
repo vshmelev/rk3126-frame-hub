@@ -3249,6 +3249,7 @@
       const footParts = [`ICAO: ${String(ac.hex || "").toUpperCase()}`];
       if (ac.reg || acMeta.registration) footParts.push(`Рег.: ${ac.reg || acMeta.registration}`);
       if (rt.callsign_iata || ac.callsign_iata) footParts.push(`IATA: ${rt.callsign_iata || ac.callsign_iata}`);
+      if (rt.route_source) footParts.push(`база: ${rt.route_source}`);
       $("acm-meta").textContent = footParts.join(" · ");
 
       const tarA = $("acm-tar");
