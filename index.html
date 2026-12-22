@@ -2062,6 +2062,39 @@
                     <circle cx="200" cy="200" r="160" fill="none" stroke="var(--radar-ring)" stroke-width="1" />
                     <text id="rf-lbl-n" x="200" y="16" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">С</text>
                   </g>
+                  <!-- Clean rectangular coordinate grid + axes + distance ticks (no cropped circles) -->
+                  <g id="rf-grid-south" style="display:none;">
+                    <circle cx="200" cy="200" r="145" fill="url(#rf-rad-bg)" opacity="0.7" />
+                    <!-- Subtle grid lines spaced every 48 units (~30 km at 110 km scale) centered at home (200, 200) -->
+                    <g stroke="var(--radar-grid)" stroke-width="0.8" opacity="0.42">
+                      <line x1="56" y1="92" x2="56" y2="400" />
+                      <line x1="104" y1="92" x2="104" y2="400" />
+                      <line x1="152" y1="92" x2="152" y2="400" />
+                      <line x1="248" y1="92" x2="248" y2="400" />
+                      <line x1="296" y1="92" x2="296" y2="400" />
+                      <line x1="344" y1="92" x2="344" y2="400" />
+                      <line x1="0" y1="104" x2="400" y2="104" />
+                      <line x1="0" y1="152" x2="400" y2="152" />
+                      <line x1="0" y1="248" x2="400" y2="248" />
+                      <line x1="0" y1="296" x2="400" y2="296" />
+                      <line x1="0" y1="344" x2="400" y2="344" />
+                    </g>
+                    <!-- Primary axes crossing at home (200, 200) -->
+                    <line x1="200" y1="92" x2="200" y2="376" stroke="var(--radar-ring)" stroke-width="1.15" />
+                    <line x1="26" y1="200" x2="374" y2="200" stroke="var(--radar-ring)" stroke-width="1.15" />
+                    <!-- Distance tick marks on South, West, and East axes (48 / 96 / 160 units) -->
+                    <g stroke="var(--radar-ring)" stroke-width="1.3">
+                      <line x1="195" y1="248" x2="205" y2="248" />
+                      <line x1="195" y1="296" x2="205" y2="296" />
+                      <line x1="195" y1="360" x2="205" y2="360" />
+                      <line x1="152" y1="196" x2="152" y2="204" />
+                      <line x1="104" y1="196" x2="104" y2="204" />
+                      <line x1="40" y1="196" x2="40" y2="204" />
+                      <line x1="248" y1="196" x2="248" y2="204" />
+                      <line x1="296" y1="196" x2="296" y2="204" />
+                      <line x1="360" y1="196" x2="360" y2="204" />
+                    </g>
+                  </g>
                   <text id="rf-r1" x="205" y="156" fill="var(--text-muted)" font-size="11">30 км</text>
                   <text id="rf-r2" x="205" y="108" fill="var(--text-muted)" font-size="11">60 км</text>
                   <text id="rf-r3" x="205" y="46" fill="var(--text-muted)" font-size="11">100 км</text>
@@ -3042,15 +3075,20 @@
     function applyRadarViewControls() {
       const box = $("rf-box");
       const svg = $("rf-svg");
-      const lblN = $("rf-lbl-n");
+      const gFull = $("rf-grid-full");
+      const gSouth = $("rf-grid-south");
       const outEl = $("rf-outline");
       const r1 = $("rf-r1"), r2 = $("rf-r2"), r3 = $("rf-r3");
       const isSouth = radarViewMode === "south";
       if (box) box.classList.toggle("south", isSouth);
       if (svg) svg.setAttribute("viewBox", isSouth ? "0 92 400 308" : "0 0 400 400");
-      if (lblN) lblN.style.display = isSouth ? "none" : "";
+      if (gFull) gFull.style.display = isSouth ? "none" : "";
+      if (gSouth) gSouth.style.display = isSouth ? "" : "none";
       if (outEl) outEl.removeAttribute("clip-path");
       if (r1 && r2 && r3) {
+        r1.setAttribute("x", isSouth ? "209" : "205");
+        r2.setAttribute("x", isSouth ? "209" : "205");
+        r3.setAttribute("x", isSouth ? "209" : "205");
         r1.setAttribute("y", isSouth ? "252" : "156");
         r2.setAttribute("y", isSouth ? "300" : "108");
         r3.setAttribute("y", isSouth ? "364" : "46");
