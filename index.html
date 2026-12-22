@@ -647,20 +647,23 @@
       grid-template-columns: repeat(7, 1fr);
       gap: 10px;
       flex-shrink: 0;
+      align-items: start;
     }
     .day-pill {
       background: var(--surface);
       border: 1px solid var(--surface-border);
       border-radius: 16px;
-      padding: 12px 8px;
+      padding: 10px 8px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 5px;
+      justify-content: center;
+      gap: 4px;
       cursor: pointer;
       color: var(--text-primary);
       font: inherit;
       font-variant-numeric: tabular-nums;
+      height: auto;
     }
     .day-pill.active {
       border-color: var(--accent);
@@ -677,28 +680,30 @@
 
     .hourly-card {
       flex: 1;
-      padding: 16px 20px 14px;
+      padding: 16px 20px 16px;
       display: flex;
       flex-direction: column;
+      justify-content: space-between;
       gap: 12px;
+      min-height: 0;
     }
-    .hourly-chart { width: 100%; height: 120px; display: block; flex-shrink: 0; }
+    .hourly-chart { width: 100%; flex: 1; min-height: 110px; max-height: 200px; display: block; }
     .hourly-grid {
-      flex: 1;
+      flex: 0 0 auto;
       display: grid;
       grid-template-columns: repeat(8, 1fr);
       gap: 8px;
-      align-items: stretch;
+      align-items: start;
     }
     .hour-tile {
       background: var(--surface-soft);
       border-radius: 13px;
-      padding: 10px 6px;
+      padding: 11px 6px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: space-between;
-      gap: 4px;
+      justify-content: center;
+      gap: 5px;
       font-variant-numeric: tabular-nums;
     }
     .hour-time { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
@@ -910,7 +915,7 @@
         overflow-x: auto;
         padding-bottom: 4px;
       }
-      .hourly-chart { height: 96px; }
+      .hourly-chart { height: 110px; flex: none; }
       .hourly-grid { grid-template-columns: repeat(4, 1fr); }
 
       /* Markets 2x2 -> 1 col */
@@ -1110,7 +1115,7 @@
             <span class="card-title" id="wp-hourly-title">Почасовой прогноз</span>
             <span class="page-sub" id="wp-hourly-sub">Нажми на любой день выше</span>
           </div>
-          <svg class="hourly-chart" id="wp-chart" viewBox="0 0 1000 120" preserveAspectRatio="none"></svg>
+          <svg class="hourly-chart" id="wp-chart" viewBox="0 0 1120 150" preserveAspectRatio="xMidYMid meet"></svg>
           <div class="hourly-grid" id="wp-hourly-grid"></div>
         </div>
       </section>
@@ -1463,23 +1468,23 @@
       }
       if (!slots.length) return;
 
-      // SVG temperature curve
+      // SVG temperature curve (proportional 1120x150 viewBox so circles & text stay sharp)
       const temps = slots.map((s) => s.temp);
       const minT = Math.min(...temps), maxT = Math.max(...temps);
       const span = maxT - minT || 1;
       const pts = slots.map((s, i) => {
-        const x = 40 + (i / Math.max(1, slots.length - 1)) * 920;
-        const y = 90 - ((s.temp - minT) / span) * 60;
+        const x = 55 + (i / Math.max(1, slots.length - 1)) * 1010;
+        const y = 116 - ((s.temp - minT) / span) * 76;
         return { x, y, t: Math.round(s.temp) };
       });
       const linePts = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-      const areaPts = `${pts[0].x.toFixed(1)},112 ${linePts} ${pts[pts.length - 1].x.toFixed(1)},112`;
+      const areaPts = `${pts[0].x.toFixed(1)},140 ${linePts} ${pts[pts.length - 1].x.toFixed(1)},140`;
       $("wp-chart").innerHTML = `
         <polygon points="${areaPts}" fill="rgba(108,180,255,0.12)" />
         <polyline points="${linePts}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
         ${pts.map((p) => `
-          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="var(--text-primary)" />
-          <text x="${p.x.toFixed(1)}" y="${(p.y - 12).toFixed(1)}" text-anchor="middle" fill="var(--text-primary)" font-size="14" font-weight="600">${p.t}°</text>
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5" fill="var(--text-primary)" />
+          <text x="${p.x.toFixed(1)}" y="${(p.y - 14).toFixed(1)}" text-anchor="middle" fill="var(--text-primary)" font-size="16" font-weight="600">${p.t}°</text>
         `).join("")}
       `;
 
