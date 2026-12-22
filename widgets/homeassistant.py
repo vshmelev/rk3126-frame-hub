@@ -69,6 +69,7 @@ EXCLUDED_ENTITY_SUBSTRINGS = (
     "energy_weekly",
     "energy_monthly",
     "total_energy_kwh",
+    "weather_forecast_temperature",
 )
 
 

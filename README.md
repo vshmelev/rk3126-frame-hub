@@ -235,3 +235,9 @@ The `radar` widget starts in **`DEMO`** mode and switches to **`LIVE ADS-B`** au
 - `http://127.0.0.1/dump1090/data/aircraft.json`
 
 Once detected, the radar badge flips to **`LIVE ADS-B`**, tracks daily unique aircraft & max range, and reads optional feeder status from `http://127.0.0.1:8754/monitor.json`. *(Tip: active Flightradar24 feeders also qualify for a free **Flightradar24 Business** subscription.)*
+
+## TODO
+
+- **Local Tuya weather station (`Manta Windy MT0200B` / product ID `sp2w5cif8susdefp`):** the official cloud Tuya sharing integration only exposes a placeholder `va_temperature = -200` (`-20.0 °C`), omitting real indoor/outdoor temperature & humidity. Currently hidden from the dashboard; later install [`make-all/tuya-local`](https://github.com/make-all/tuya-local) in Home Assistant (`custom_components/tuya_local/`), obtain the device `local_key`, and add it by LAN IP (the station supports `support_local: true`).
+- **Smart Home grouping:** group Tuya/Smart Life sensors neatly on the `smarthome` tab (climate/humidity, safety alerts, batteries, printer) once sensor names are finalized.
+- **Safety automation:** optionally add a Home Assistant automation to close the Appartme water valve automatically if a leak sensor triggers.
