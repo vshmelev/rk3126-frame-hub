@@ -155,9 +155,10 @@ class RadarService:
         {"radius_km": 92.0, "base_brg": 65.0,  "deg_per_sec": 0.35},
     )
 
-    def __init__(self, location: LocationService, default_range_km: float = 110.0) -> None:
+    def __init__(self, location: LocationService, default_range_km: float = 110.0, stats_file: Path | None = None) -> None:
         self.location = location
         self.default_range_km = default_range_km
+        self.stats_file = stats_file
         self.lock = threading.Lock()
         self.stats_date = today_iso(self.location.get_timezone())
         self.seen_hex: set[str] = set()
@@ -166,6 +167,9 @@ class RadarService:
         self.max_range_km = 0.0
         self.max_range_meta: dict[str, Any] | None = None
         self.recent_seen: list[dict[str, Any]] = []
+        self._last_save_ts = 0.0
+        self._dirty_stats = False
+        self._load_daily_stats()
         self._fr24_cache_ts = 0.0
         self._fr24_status = "offline"
         self._boot_ts = time.time()
@@ -566,6 +570,49 @@ class RadarService:
             "route": route_info,
         }
 
+    def _load_daily_stats(self) -> None:
+        if self.stats_file is None or not self.stats_file.is_file():
+            return
+        try:
+            d = json.loads(self.stats_file.read_text(encoding="utf-8", errors="ignore"))
+            if not isinstance(d, dict) or str(d.get("date") or "") != self.stats_date:
+                return
+            self.seen_hex = {str(x).lower() for x in (d.get("seen_hex") or []) if x}
+            self.seen_airlines = {str(x) for x in (d.get("seen_airlines") or []) if x}
+            self.seen_types = {str(x) for x in (d.get("seen_types") or []) if x}
+            self.max_range_km = float(d.get("max_range_km") or 0.0)
+            mm = d.get("max_range_meta")
+            self.max_range_meta = mm if isinstance(mm, dict) else None
+            rs = d.get("recent_seen")
+            self.recent_seen = rs[:15] if isinstance(rs, list) else []
+        except Exception:
+            pass
+
+    def _save_daily_stats(self, *, force: bool = False) -> None:
+        if self.stats_file is None:
+            return
+        now = time.time()
+        if not force and (not self._dirty_stats or now - self._last_save_ts < 20.0):
+            return
+        self._last_save_ts = now
+        self._dirty_stats = False
+        try:
+            self.stats_file.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "date": self.stats_date,
+                "seen_hex": sorted(self.seen_hex),
+                "seen_airlines": sorted(self.seen_airlines),
+                "seen_types": sorted(self.seen_types),
+                "max_range_km": round(self.max_range_km, 1),
+                "max_range_meta": self.max_range_meta,
+                "recent_seen": self.recent_seen[:15],
+            }
+            tmp = self.stats_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(self.stats_file)
+        except Exception:
+            pass
+
     def _reset_if_new_day(self) -> None:
         today = today_iso(self.location.get_timezone())
         if today != self.stats_date:
@@ -576,6 +623,7 @@ class RadarService:
             self.max_range_km = 0.0
             self.max_range_meta = None
             self.recent_seen.clear()
+            self._save_daily_stats(force=True)
 
     def _check_fr24_status(self) -> str:
         now = time.time()
@@ -635,8 +683,9 @@ class RadarService:
                 tar_trails = self._read_tar1090_trails(home_lat, home_lon)
                 for item in live_data.get("aircraft", []):
                     hex_code = str(item.get("hex", "")).strip().lower()
-                    if hex_code:
+                    if hex_code and hex_code not in self.seen_hex:
                         self.seen_hex.add(hex_code)
+                        self._dirty_stats = True
 
                     lat = item.get("lat")
                     lon = item.get("lon")
@@ -726,6 +775,7 @@ class RadarService:
                             "bearing_deg": round(bearing, 1),
                             "dir": _bearing_to_ru(bearing),
                         }
+                        self._save_daily_stats(force=True)
                     if hex_code:
                         existing = next((r for r in self.recent_seen if r["hex"] == hex_code), None)
                         rec = {
@@ -812,6 +862,22 @@ class RadarService:
                     "fr24_status": self._check_fr24_status(),
                 }
                 outline = self._read_outline(home_lat, home_lon)
+                # Seed max_range_km floor from readsb 24h outline if server restarted before seeing far flights
+                if outline:
+                    far = max(outline, key=lambda p: p[0])
+                    if far[0] > self.max_range_km:
+                        self.max_range_km = float(far[0])
+                        self.max_range_meta = {
+                            "callsign": "покрытие 24ч",
+                            "reg": "",
+                            "distance_km": round(float(far[0]), 1),
+                            "bearing_deg": round(float(far[1]), 1),
+                            "dir": _bearing_to_ru(float(far[1])),
+                        }
+                        self._dirty_stats = True
+                stats["max_range_km"] = round(self.max_range_km, 1)
+                stats["max_range_meta"] = self.max_range_meta
+                self._save_daily_stats()
                 airport = self._get_nearest_airport(home_lat, home_lon, max_km)
 
             return {

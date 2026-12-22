@@ -53,6 +53,7 @@ TASKS_FILE = DATA_DIR / "tasks.json"
 LOCATION_CACHE_FILE = DATA_DIR / "location_cache.json"
 MARKETS_CACHE_FILE = DATA_DIR / "markets_cache.json"
 HA_SECRETS_FILE = DATA_DIR / "ha_secrets.json"
+RADAR_STATS_FILE = DATA_DIR / "radar_stats.json"
 
 HOST = os.environ.get("FRAME_HUB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("FRAME_HUB_PORT", "8081"))
@@ -462,7 +463,7 @@ def get_radar_range_km(cfg: dict[str, Any], widget: dict[str, Any] | None = None
 
 LOCATION_SERVICE = LocationService(LOCATION_CACHE_FILE)
 TASKS_STORE = LocalTasksStore(TASKS_FILE, LOCATION_SERVICE)
-RADAR_SERVICE = RadarService(LOCATION_SERVICE)
+RADAR_SERVICE = RadarService(LOCATION_SERVICE, stats_file=RADAR_STATS_FILE)
 MARKETS_SERVICE = MarketsService(MARKETS_CACHE_FILE)
 HA_SERVICE = HomeAssistantService(HA_SECRETS_FILE)
 
