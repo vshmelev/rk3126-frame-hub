@@ -1,7 +1,14 @@
 {
   "layout": {
     "default_page": "home",
-    "idle_return_min": 120
+    "idle_return_min": 120,
+    "home_cards": {
+      "weather": true,
+      "radar": true,
+      "tasks": true,
+      "smarthome": true,
+      "markets": true
+    }
   },
   "theme": {
     "night_start": "22:30",

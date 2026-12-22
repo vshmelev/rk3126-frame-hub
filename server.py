@@ -174,6 +174,11 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
     if default_page not in enabled_non_settings:
         default_page = enabled_non_settings[0] if enabled_non_settings else "home"
     idle_return_min = _clamp_int(raw_layout.get("idle_return_min", 120), 0, 1440, 120)
+    raw_hc = raw_layout.get("home_cards") if isinstance(raw_layout.get("home_cards"), dict) else {}
+    home_cards = {
+        k: bool(raw_hc.get(k, True))
+        for k in ("weather", "radar", "tasks", "smarthome", "markets")
+    }
 
     # Widgets
     raw_widgets = raw.get("widgets") if isinstance(raw.get("widgets"), list) else current.get("widgets", [])
@@ -357,7 +362,11 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
             })
 
     return {
-        "layout": {"default_page": default_page, "idle_return_min": idle_return_min},
+        "layout": {
+            "default_page": default_page,
+            "idle_return_min": idle_return_min,
+            "home_cards": home_cards,
+        },
         "theme": {"night_start": night_start, "night_end": night_end},
         "pages": pages,
         "widgets": widgets,
