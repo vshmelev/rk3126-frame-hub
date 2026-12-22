@@ -18,6 +18,7 @@ Serves:
   - /api/home/discover   GET (list all HA entities for Settings picker)
   - /api/home/settings   GET, PUT (HA URL + write-only Long-Lived Access Token)
   - /api/home/call       POST (toggle light/switch, control valve/climate/cover)
+  - /api/system          GET (Raspberry Pi temperature, resources, services & 24h chart)
   - /api/widgets/<id>    GET (unified widget data endpoint)
   - /api/health          GET
 
@@ -43,6 +44,7 @@ from widgets.homeassistant import ENTITY_ID_RE, HomeAssistantService
 from widgets.location import LocationService
 from widgets.markets import MarketsService
 from widgets.radar import RadarService
+from widgets.system import SystemService
 from widgets.tasks import LocalTasksStore
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -61,8 +63,8 @@ ENV_RADAR_KM = os.environ.get("FRAME_HUB_RADAR_KM")
 
 CONFIG_LOCK = threading.Lock()
 HM_RE = re.compile(r"^\d{2}:\d{2}$")
-ALLOWED_PAGE_IDS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "settings")
-ALLOWED_PAGE_ICONS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "settings")
+ALLOWED_PAGE_IDS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "system", "settings")
+ALLOWED_PAGE_ICONS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "system", "settings")
 ALLOWED_SCR_IDS = ("day_gainers", "day_losers", "most_actives")
 UA = "Mozilla/5.0 (compatible; rk3126-frame-hub/1.0)"
 
@@ -88,6 +90,7 @@ def load_hub_config() -> dict[str, Any]:
             {"id": "tasks", "title": "Задачи", "icon": "tasks", "enabled": True},
             {"id": "markets", "title": "Финансы", "icon": "markets", "enabled": True},
             {"id": "smarthome", "title": "Дом", "icon": "smarthome", "enabled": True},
+            {"id": "system", "title": "Система", "icon": "system", "enabled": True},
             {"id": "settings", "title": "Настройки", "icon": "settings", "enabled": True},
         ],
         "widgets": [
@@ -466,6 +469,7 @@ TASKS_STORE = LocalTasksStore(TASKS_FILE, LOCATION_SERVICE)
 RADAR_SERVICE = RadarService(LOCATION_SERVICE, stats_file=RADAR_STATS_FILE)
 MARKETS_SERVICE = MarketsService(MARKETS_CACHE_FILE)
 HA_SERVICE = HomeAssistantService(HA_SECRETS_FILE)
+SYSTEM_SERVICE = SystemService()
 
 STATIC_FILES: dict[str, tuple[str, str]] = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -481,7 +485,7 @@ class HubHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args: Any) -> None:
-        if args and any(p in str(args[0]) for p in ("/api/radar", "/api/tasks", "/api/markets", "/api/home", "/api/widgets")):
+        if args and any(p in str(args[0]) for p in ("/api/radar", "/api/tasks", "/api/markets", "/api/home", "/api/system", "/api/widgets")):
             return
         super().log_message(format, *args)
 
@@ -606,6 +610,11 @@ class HubHandler(BaseHTTPRequestHandler):
 
         if path == "/api/home/settings":
             self._send_json(HTTPStatus.OK, HA_SERVICE.get_public_settings())
+            return
+
+        if path == "/api/system":
+            force = (qs.get("refresh") or [""])[0] in ("1", "true")
+            self._send_json(HTTPStatus.OK, SYSTEM_SERVICE.get_snapshot(force=force))
             return
 
         if path.startswith("/api/widgets/"):

@@ -116,37 +116,40 @@
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 6px 14px;
-      gap: 10px;
+      padding: 10px 6px 12px;
+      gap: 8px;
       z-index: 5;
+      overflow-y: auto;
+      scrollbar-width: none;
     }
+    .nav-rail::-webkit-scrollbar { display: none; }
 
     .nav-tabs {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 4px;
       width: 100%;
     }
 
     .nav-btn {
       position: relative;
       width: 100%;
-      padding: 10px 2px 9px;
+      padding: 8px 2px 7px;
       border-radius: 14px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--text-muted);
       font: inherit;
-      font-size: 0.65rem;
+      font-size: 0.63rem;
       font-weight: 600;
       letter-spacing: 0.01em;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       cursor: pointer;
     }
-    .nav-btn svg { width: 22px; height: 22px; }
+    .nav-btn svg { width: 20px; height: 20px; }
     .nav-btn.active {
       background: var(--accent-soft);
       border-color: rgba(108, 180, 255, 0.22);
@@ -1457,6 +1460,47 @@
     .confirm-text { font-size: 0.92rem; color: var(--text-secondary); line-height: 1.4; }
     .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
+    /* System page */
+    .home-pi-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
+      background: var(--surface-soft); border: 1px solid var(--divider);
+      color: var(--text-secondary); cursor: pointer; font-variant-numeric: tabular-nums;
+    }
+    .home-pi-pill.warn { color: #ffbe6b; border-color: rgba(255,190,107,0.35); background: rgba(255,190,107,0.12); }
+    .home-pi-pill.crit { color: var(--down); border-color: rgba(255,126,117,0.4); background: rgba(255,126,117,0.14); }
+    .sys-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; flex-shrink: 0; }
+    .sys-kpi { padding: 12px 15px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .sys-kpi-lbl { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); }
+    .sys-kpi-val { font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .sys-kpi-sub { font-size: 0.76rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sys-bar { height: 5px; border-radius: 999px; background: var(--surface-soft); overflow: hidden; margin-top: 4px; }
+    .sys-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+    .sys-chart-card { padding: 12px 15px 14px; display: flex; flex-direction: column; gap: 6px; flex: 0 0 auto; }
+    .sys-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 0.78rem; color: var(--text-muted); }
+    .sys-chart-wrap { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+    .sys-yaxis { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; height: 126px; font-size: 0.68rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .sys-chart-svg { width: 100%; height: 126px; display: block; }
+    .sys-xaxis { display: flex; justify-content: space-between; padding-left: 52px; font-size: 0.72rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .sys-bottom { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; flex: 1; min-height: 0; }
+    .sys-panel { padding: 13px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .sys-svc-list { display: flex; flex-direction: column; gap: 7px; }
+    .sys-svc { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 11px; border-radius: 11px; background: var(--surface-soft); }
+    .sys-svc-name { font-size: 0.88rem; font-weight: 600; color: var(--text-primary); }
+    .sys-svc-desc { font-size: 0.73rem; color: var(--text-muted); }
+    .sys-svc-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .sys-pill { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(102, 217, 154, 0.16); color: var(--up); }
+    .sys-pill.down { background: rgba(255, 126, 117, 0.18); color: var(--down); }
+    .sys-kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .sys-kv { padding: 8px 11px; border-radius: 11px; background: var(--surface-soft); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .sys-kv-lbl { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .sys-kv-val { font-size: 0.88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-dot.alert { background: var(--down); box-shadow: 0 0 6px rgba(255,126,117,0.65); }
+    @media (max-width: 900px) {
+      .sys-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sys-bottom { grid-template-columns: 1fr; }
+    }
+
     .ac-table tbody tr { cursor: pointer; }
     .ac-modal-box {
       width: 100%;
@@ -1759,14 +1803,20 @@
         flex: 1;
         min-width: 0;
         gap: 2px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
       }
+      .nav-tabs::-webkit-scrollbar { display: none; }
 
       .nav-btn {
-        flex: 1;
-        min-width: 0;
-        padding: 6px 1px 5px;
+        flex: 0 0 auto;
+        min-width: 58px;
+        width: auto;
+        padding: 6px 6px 5px;
         gap: 3px;
-        font-size: 0.56rem;
+        font-size: 0.59rem;
+        white-space: nowrap;
       }
       .nav-btn svg { width: 19px; height: 19px; }
       .nav-badge { top: 2px; right: 6px; }
@@ -1938,6 +1988,7 @@
             <div class="home-status-line">
               <span id="home-weather-status"><span class="status-dot"></span>Погода…</span>
               <span id="mode-hint">Ночной режим: 22:30–07:00</span>
+              <button class="home-pi-pill" id="home-pi-badge" type="button" style="display:none;" title="Открыть состояние Raspberry Pi">Pi —</button>
             </div>
           </div>
 
@@ -2232,7 +2283,40 @@
         <div id="sh-body" style="display:flex;flex-direction:column;gap:10px;flex:0 0 auto;padding-bottom:16px;"></div>
       </section>
 
-      <!-- PAGE 7: SETTINGS / ADMIN -->
+      <!-- PAGE 7: SYSTEM (Raspberry Pi health & services) -->
+      <section class="page" id="page-system">
+        <div class="page-header">
+          <h1 class="page-title" id="sys-title">Система · Raspberry Pi</h1>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="badge live" id="sys-badge"><span class="badge-dot"></span><span id="sys-badge-text">Норма</span></div>
+            <button class="s-btn" type="button" id="sys-refresh" style="padding:5px 11px;font-size:0.78rem;">Обновить</button>
+          </div>
+        </div>
+        <div class="sys-kpis" id="sys-kpis"></div>
+        <div class="card sys-chart-card">
+          <div class="sys-chart-head">
+            <span>Температура CPU (за сутки)</span>
+            <span id="sys-chart-stats">—</span>
+          </div>
+          <div class="sys-chart-wrap">
+            <div class="sys-yaxis" id="sys-yaxis"></div>
+            <svg class="sys-chart-svg" id="sys-chart" viewBox="0 0 600 120" preserveAspectRatio="none"></svg>
+          </div>
+          <div class="sys-xaxis" id="sys-xaxis"></div>
+        </div>
+        <div class="sys-bottom">
+          <div class="card sys-panel">
+            <div class="card-header"><span class="card-title">Сервисы</span><span class="page-sub" id="sys-updated">—</span></div>
+            <div class="sys-svc-list" id="sys-services"></div>
+          </div>
+          <div class="card sys-panel">
+            <div class="card-header"><span class="card-title">Питание и сеть</span><span class="page-sub" id="sys-host">—</span></div>
+            <div class="sys-kv-grid" id="sys-info"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 8: SETTINGS / ADMIN -->
       <section class="page" id="page-settings">
         <div class="settings-header">
           <div>
@@ -2295,6 +2379,7 @@
       tasks: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>`,
       markets: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5-5 4 3 7-8"/><path d="M16 7h4v4"/></svg>`,
       smarthome: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="m13 11-2 4h3l-2 4"/></svg>`,
+      system: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="0.5"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/></svg>`,
       settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
     };
 
@@ -2326,6 +2411,7 @@
       { id: "tasks",    title: "Задачи",    icon: "tasks",    enabled: true },
       { id: "markets",   title: "Финансы",   icon: "markets",   enabled: true },
       { id: "smarthome", title: "Дом",       icon: "smarthome", enabled: true },
+      { id: "system",    title: "Система",   icon: "system",    enabled: true },
       { id: "settings",  title: "Настройки", icon: "settings",  enabled: true },
     ];
 
@@ -2388,6 +2474,7 @@
           ${p.id === "tasks" ? `<span class="nav-badge" id="nav-tasks-badge"></span>` : ""}
           ${p.id === "radar" ? `<span class="nav-dot" id="nav-radar-dot"></span>` : ""}
           ${p.id === "smarthome" ? `<span class="nav-badge" id="nav-ha-badge"></span><span class="nav-dot" id="nav-ha-dot"></span>` : ""}
+          ${p.id === "system" ? `<span class="nav-dot alert" id="nav-system-dot"></span>` : ""}
         </button>
       `).join("");
       nav.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -2422,6 +2509,10 @@
       if (haDot) {
         haDot.style.display = haAlerts === 0 && state.homeData?.reachable ? "block" : "none";
       }
+      const sysDot = document.getElementById("nav-system-dot");
+      if (sysDot) {
+        sysDot.style.display = state.systemData?.alert?.has_alert ? "block" : "none";
+      }
     }
 
     function resetIdleTimer() {
@@ -2449,6 +2540,7 @@
       if (pageId === "weather") { renderWeather(); renderWorldWeather(); }
       if (pageId === "tasks") renderTasks();
       if (pageId === "smarthome") { renderSmartHome(); fetchHome(); }
+      if (pageId === "system") { renderSystem(); fetchSystem(); }
       if (pageId === "settings") initSettingsDraft();
       if (location.hash !== `#${pageId}`) {
         try { history.replaceState(null, "", `#${pageId}`); } catch (_) {}
@@ -5368,8 +5460,157 @@
     setInterval(fetchTasks, 4000);
     fetchMarkets();
     setInterval(fetchMarkets, 10 * 60 * 1000);
+    /* ---------------- SYSTEM (Raspberry Pi health & services) ---------------- */
+    function fmtUptime(sec) {
+      if (sec == null) return "—";
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      if (d > 0) return `${d} д ${h} ч ${m} мин`;
+      if (h > 0) return `${h} ч ${m} мин`;
+      return `${m} мин`;
+    }
+
+    function renderSystem() {
+      const d = state.systemData;
+      if (!d) return;
+
+      // Update Home mini-badge
+      const piBtn = $("home-pi-badge");
+      if (piBtn && d.temp_c != null) {
+        const lvl = d.alert?.level || "ok";
+        piBtn.textContent = `Pi ${Number(d.temp_c).toFixed(1)}°`;
+        piBtn.className = `home-pi-pill${lvl !== "ok" ? ` ${lvl}` : ""}`;
+        piBtn.title = d.alert?.issues?.length ? d.alert.issues.join(" · ") : "Raspberry Pi · норма";
+        piBtn.style.display = "inline-flex";
+      }
+      updateNavBadges();
+      if (state.activePage !== "system") return;
+
+      const lvl = d.alert?.level || "ok";
+      $("sys-badge").className = lvl === "ok" ? "badge live" : "badge";
+      $("sys-badge-text").textContent = lvl === "crit" ? "Внимание" : (lvl === "warn" ? "Нагрев" : "Норма");
+      $("sys-badge-text").style.color = lvl === "crit" ? "var(--down)" : (lvl === "warn" ? "#ffbe6b" : "");
+
+      const tCol = d.temp_c >= 75 ? "var(--down)" : (d.temp_c >= 65 ? "#ffbe6b" : "var(--up)");
+      const mem = d.mem || {};
+      const disk = d.disk || {};
+      const load = d.load || {};
+      const mhzTxt = d.cpu_mhz != null ? `${(d.cpu_mhz / 1000).toFixed(2)} ГГц` : "—";
+      $("sys-kpis").innerHTML = `
+        <div class="card sys-kpi">
+          <span class="sys-kpi-lbl">Температура CPU</span>
+          <span class="sys-kpi-val" style="color:${tCol};">${d.temp_c != null ? `${d.temp_c.toFixed(1)}°C` : "—"}</span>
+          <span class="sys-kpi-sub">${esc(d.throttled?.label || "—")}</span>
+        </div>
+        <div class="card sys-kpi">
+          <span class="sys-kpi-lbl">Нагрузка / частота</span>
+          <span class="sys-kpi-val">${load.m1 != null ? load.m1.toFixed(2) : "—"}</span>
+          <span class="sys-kpi-sub">${load.m5 != null ? `${load.m5.toFixed(2)} · ${load.m15.toFixed(2)} · ` : ""}${esc(mhzTxt)}</span>
+        </div>
+        <div class="card sys-kpi">
+          <span class="sys-kpi-lbl">Память (RAM)</span>
+          <span class="sys-kpi-val">${mem.pct != null ? `${Math.round(mem.pct)}%` : "—"}</span>
+          <span class="sys-kpi-sub">${mem.used_mb != null ? `${mem.used_mb} / ${mem.total_mb} МБ` : "—"}</span>
+          <div class="sys-bar"><i style="width:${Math.min(100, mem.pct || 0)}%;"></i></div>
+        </div>
+        <div class="card sys-kpi">
+          <span class="sys-kpi-lbl">Диск (/)</span>
+          <span class="sys-kpi-val">${disk.pct != null ? `${Math.round(disk.pct)}%` : "—"}</span>
+          <span class="sys-kpi-sub">${disk.used_gb != null ? `${disk.used_gb} / ${disk.total_gb} ГБ · своб. ${disk.free_gb}` : "—"}</span>
+          <div class="sys-bar"><i style="width:${Math.min(100, disk.pct || 0)}%;background:${(disk.pct || 0) >= 85 ? "#ffbe6b" : "var(--accent)"};"></i></div>
+        </div>
+      `;
+
+      // Temperature history SVG chart
+      const hist = d.temp_history || {};
+      const pts = Array.isArray(hist.points) ? hist.points : [];
+      $("sys-chart-stats").textContent = hist.min_c != null
+        ? `мин ${hist.min_c}° · ср ${hist.avg_c}° · макс ${hist.max_c}°`
+        : "накопление…";
+      const svg = $("sys-chart");
+      if (pts.length >= 2) {
+        const vals = pts.map((p) => p[1]);
+        const lo = Math.floor(Math.min(...vals, 30) - 2);
+        const hi = Math.ceil(Math.max(...vals, lo + 10) + 2);
+        const span = Math.max(1, hi - lo);
+        const xOf = (i) => (i / (pts.length - 1)) * 600;
+        const yOf = (v) => 112 - ((v - lo) / span) * 102;
+        const line = pts.map((p, i) => `${i === 0 ? "M" : "L"}${xOf(i).toFixed(1)},${yOf(p[1]).toFixed(1)}`).join(" ");
+        const area = `${line} L600,118 L0,118 Z`;
+        svg.innerHTML = `
+          <defs><linearGradient id="sys-tgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(108,180,255,0.28)"/><stop offset="100%" stop-color="rgba(108,180,255,0.02)"/></linearGradient></defs>
+          <path d="${area}" fill="url(#sys-tgrad)"/>
+          <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        `;
+        $("sys-yaxis").innerHTML = `<span>${hi}°</span><span>${Math.round((hi + lo) / 2)}°</span><span>${lo}°</span>`;
+        const fmtT = (ts) => new Date(ts * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: state.config.timezone || undefined });
+        const mid = pts[Math.floor(pts.length / 2)][0];
+        $("sys-xaxis").innerHTML = `<span>${fmtT(pts[0][0])}</span><span>${fmtT(mid)}</span><span>${fmtT(pts[pts.length - 1][0])}</span>`;
+      } else {
+        svg.innerHTML = `<text x="300" y="64" text-anchor="middle" fill="var(--text-muted)" font-size="13">Сбор истории температуры (обновляется каждую минуту)…</text>`;
+        $("sys-yaxis").innerHTML = "";
+        $("sys-xaxis").innerHTML = "";
+      }
+
+      // Services list
+      const host = d.ip || location.hostname;
+      const svcLink = (id, port) => {
+        if (id === "homeassistant.service") return `http://${host}:8123`;
+        if (id === "fr24feed") return `http://${host}:8754`;
+        if (id === "readsb") return `http://${host}/tar1090`;
+        return "";
+      };
+      $("sys-services").innerHTML = (d.services || []).map((s) => {
+        const href = svcLink(s.id, s.port);
+        return `
+          <div class="sys-svc">
+            <div>
+              <div class="sys-svc-name">${esc(s.label)}</div>
+              <div class="sys-svc-desc">${esc(s.desc)}${s.port ? ` · :${s.port}` : ""}${s.extra ? ` · ${esc(s.extra)}` : ""}</div>
+            </div>
+            <div class="sys-svc-right">
+              ${href ? `<a class="tar-link" href="${esc(href)}" target="_blank" rel="noopener">↗</a>` : ""}
+              <span class="sys-pill${s.active ? "" : " down"}">${s.active ? "Активен" : esc(s.state)}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+      $("sys-updated").textContent = `Обновлено ${new Date(d.timestamp * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: state.config.timezone || undefined })}`;
+
+      // Power & network info
+      $("sys-host").textContent = d.hostname || "—";
+      const wifi = d.wifi || {};
+      const wifiTxt = wifi.signal_dbm != null ? `${wifi.signal_dbm} дБм (${wifi.quality_pct}%)` : "Ethernet / н/д";
+      const kv = [
+        ["Аптайм", fmtUptime(d.uptime_sec)],
+        ["Питание", d.throttled?.raw ? `${d.throttled.ok ? "Норма" : "Проблема"} (${d.throttled.raw})` : "—"],
+        ["IP-адрес", d.ip || "—"],
+        ["Wi-Fi сигнал", wifiTxt],
+        ["Ядро Linux", d.kernel || "—"],
+        ["Python / CPU", `${d.python || "—"} · ${d.cpu_count || "—"} ядра`],
+      ];
+      $("sys-info").innerHTML = kv.map(([l, v]) => `
+        <div class="sys-kv"><span class="sys-kv-lbl">${esc(l)}</span><span class="sys-kv-val">${esc(v)}</span></div>
+      `).join("");
+    }
+
+    async function fetchSystem(force = false) {
+      try {
+        const res = await fetch(force ? "/api/system?refresh=1" : "/api/system", { cache: "no-store" });
+        if (!res.ok) return;
+        state.systemData = await res.json();
+        renderSystem();
+      } catch (_) {}
+    }
+
+    $("home-pi-badge").addEventListener("click", () => switchPage("system"));
+    $("sys-refresh").addEventListener("click", () => fetchSystem(true));
+
     fetchHome();
     scheduleHomePolling();
+    fetchSystem();
+    setInterval(fetchSystem, 30 * 1000);
   </script>
 </body>
 </html>

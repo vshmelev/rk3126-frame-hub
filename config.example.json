@@ -21,6 +21,7 @@
     { "id": "tasks",    "title": "Задачи",    "icon": "tasks",    "enabled": true },
     { "id": "markets",   "title": "Финансы",   "icon": "markets",   "enabled": true },
     { "id": "smarthome", "title": "Дом",       "icon": "smarthome", "enabled": true },
+    { "id": "system",    "title": "Система",   "icon": "system",    "enabled": true },
     { "id": "settings",  "title": "Настройки", "icon": "settings",  "enabled": true }
   ],
   "widgets": [
