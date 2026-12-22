@@ -976,6 +976,47 @@
     .sh-phase-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.86rem; color: var(--text-secondary); }
     .sh-phase-unit { font-size: 0.78rem; color: var(--text-muted); margin-left: 2px; font-weight: 500; }
 
+    .sh-energy-card {
+      padding: 14px 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .sh-energy-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .sh-kpi {
+      padding: 10px 13px;
+      border-radius: 13px;
+      background: var(--surface-soft);
+      border: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .sh-kpi-lbl { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .sh-kpi-val { font-size: 1.38rem; font-weight: 700; line-height: 1.1; color: var(--text-primary); }
+    .sh-kpi-sub { font-size: 0.78rem; color: var(--text-secondary); }
+    .sh-power-chart-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sh-power-chart-hdr {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+    .sh-power-chart { width: 100%; height: 118px; display: block; }
+
     .sh-setup {
       padding: 24px 26px;
       display: flex;
@@ -1412,6 +1453,7 @@
       #page-smarthome { overflow-y: visible; padding-right: 0; }
       .sh-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sh-power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sh-energy-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sh-sensors-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
       /* Settings stacked */
@@ -2768,6 +2810,81 @@
       return { html, usedIds: used };
     }
 
+    function buildEnergyPanel(energy, powerHistory) {
+      if (!energy && (!powerHistory || !powerHistory.points?.length)) return "";
+      const e = energy || {};
+      const fmtKwh = (v, d = 2) => v != null ? `${Number(v).toLocaleString("ru-RU", { minimumFractionDigits: d, maximumFractionDigits: d })} кВт⋅ч` : "—";
+      const fmtPln = (v, d = 2) => v != null ? `${Number(v).toLocaleString("ru-RU", { minimumFractionDigits: d, maximumFractionDigits: d })} zł` : "—";
+      const basisTxt = e.forecast_basis === "month_history" ? "по расходу мес." : (e.forecast_basis === "avg_power" ? "по ср. мощности" : "");
+      const fixedNote = e.fixed_monthly_pln > 0 ? ` · +${Math.round(e.fixed_monthly_pln)} zł фикс.` : "";
+
+      let chartHtml = "";
+      const pts = (powerHistory && Array.isArray(powerHistory.points)) ? powerHistory.points : [];
+      if (pts.length >= 2) {
+        const minT = pts[0][0], maxT = pts[pts.length - 1][0];
+        const tSpan = Math.max(1, maxT - minT);
+        const vals = pts.map((p) => p[1]);
+        const minW = Math.min(...vals), maxW = Math.max(...vals);
+        const wSpan = Math.max(10, maxW - minW);
+        const coords = pts.map((p) => {
+          const x = 14 + ((p[0] - minT) / tSpan) * 1092;
+          const y = 104 - ((p[1] - minW) / wSpan) * 82;
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        });
+        const area = `14,110 ${coords.join(" ")} 1106,110`;
+        const tStart = hmFmt.format(new Date(minT * 1000));
+        const tMid = hmFmt.format(new Date(((minT + maxT) / 2) * 1000));
+        const tEnd = hmFmt.format(new Date(maxT * 1000));
+        chartHtml = `
+          <div class="sh-power-chart-wrap">
+            <div class="sh-power-chart-hdr">
+              <span>Мощность за 24 ч</span>
+              <span>мин ${Math.round(powerHistory.min_w ?? minW)} Вт · ср. ${Math.round(powerHistory.avg_w ?? 0)} Вт · макс ${Math.round(powerHistory.max_w ?? maxW)} Вт</span>
+            </div>
+            <svg class="sh-power-chart" viewBox="0 0 1120 130" preserveAspectRatio="xMidYMid meet">
+              <line x1="14" y1="110" x2="1106" y2="110" stroke="var(--divider)" stroke-width="1" />
+              <polygon points="${area}" fill="rgba(108,180,255,0.14)" />
+              <polyline points="${coords.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+              <text x="14" y="126" fill="var(--text-muted)" font-size="14">${esc(tStart)}</text>
+              <text x="560" y="126" text-anchor="middle" fill="var(--text-muted)" font-size="14">${esc(tMid)}</text>
+              <text x="1106" y="126" text-anchor="end" fill="var(--text-muted)" font-size="14">${esc(tEnd)}</text>
+            </svg>
+          </div>
+        `;
+      } else {
+        chartHtml = `<div class="s-sub">График мощности появится, как только накопится несколько замеров за сегодня (опрос раз в ~1 мин).</div>`;
+      }
+
+      return `
+        <div class="sh-section-title">Энергопотребление (Tauron G11 · ${Number(e.tariff_pln_kwh ?? 0.97).toFixed(2)} zł/кВт⋅ч)</div>
+        <div class="card sh-energy-card">
+          <div class="sh-energy-kpis">
+            <div class="sh-kpi">
+              <span class="sh-kpi-lbl">Сегодня</span>
+              <span class="sh-kpi-val">${esc(fmtKwh(e.daily_kwh, 2))}</span>
+              <span class="sh-kpi-sub">${e.daily_pln != null ? `≈ ${esc(fmtPln(e.daily_pln, 2))}` : "счётчик запускается…"}</span>
+            </div>
+            <div class="sh-kpi">
+              <span class="sh-kpi-lbl">Неделя</span>
+              <span class="sh-kpi-val">${esc(fmtKwh(e.weekly_kwh, 2))}</span>
+              <span class="sh-kpi-sub">${e.weekly_pln != null ? `≈ ${esc(fmtPln(e.weekly_pln, 2))}` : "—"}</span>
+            </div>
+            <div class="sh-kpi">
+              <span class="sh-kpi-lbl">Месяц</span>
+              <span class="sh-kpi-val">${esc(fmtKwh(e.monthly_kwh, 2))}</span>
+              <span class="sh-kpi-sub">${e.monthly_pln_var != null ? `≈ ${esc(fmtPln(e.monthly_pln_var, 2))} энергия` : "—"}</span>
+            </div>
+            <div class="sh-kpi">
+              <span class="sh-kpi-lbl">Прогноз / мес</span>
+              <span class="sh-kpi-val">${e.forecast_kwh != null ? `~${esc(fmtKwh(e.forecast_kwh, 0))}` : "—"}</span>
+              <span class="sh-kpi-sub">${e.forecast_pln != null ? `~${Math.round(e.forecast_pln)} zł${fixedNote}` : esc(basisTxt)}</span>
+            </div>
+          </div>
+          ${chartHtml}
+        </div>
+      `;
+    }
+
     function fmtSensorState(e) {
       if (!e.available) return { val: "—", unit: "", alert: false };
       if (e.domain === "binary_sensor") {
@@ -2989,6 +3106,7 @@
       ` : "";
 
       const phasePanel = buildPhasePanel(sensors);
+      const energyPanel = buildEnergyPanel(data.energy, data.power_history);
       const otherSensors = sensors.filter((e) => !phasePanel.usedIds.has(e.entity_id));
       const sensorsHtml = otherSensors.length ? `
         <div class="sh-section-title">Другие датчики</div>
@@ -3007,7 +3125,7 @@
       ` : "";
 
       body.innerHTML = entities.length
-        ? `<div class="sh-summary">${stats.join("")}</div>${controlsHtml}${phasePanel.html}${sensorsHtml}`
+        ? `<div class="sh-summary">${stats.join("")}</div>${controlsHtml}${phasePanel.html}${energyPanel}${sensorsHtml}`
         : `<div class="card sh-setup"><div class="sh-setup-title">Устройства не найдены</div><div class="s-sub">Проверьте, что интеграция Appartme добавлена в Home Assistant, или выберите устройства в Настройках.</div></div>`;
 
       // Bind actions
@@ -3136,7 +3254,7 @@
           ensureWidget("weather", "weather", { days: 7, refresh_min: 10, world_weather: [] }),
           ensureWidget("tasks", "tasks", { provider: "local", refresh_ms: 4000, home_limit: 4 }),
           ensureWidget("markets", "markets", { refresh_min: 10, highlight_pct: 2.5, range: "5d", sparkline: true, home_page_id: "core", pages: [] }),
-          ensureWidget("homeassistant", "homeassistant", { refresh_sec: 15, entities: [], labels: {} }),
+          ensureWidget("homeassistant", "homeassistant", { refresh_sec: 15, tariff_pln_kwh: 0.97, fixed_monthly_pln: 32.0, entities: [], labels: {} }),
         ],
       };
     }
@@ -3367,6 +3485,12 @@
             <label class="s-label" style="display:flex;flex-direction:column;gap:4px;">Опрос (сек)
               <input class="s-input num" id="s-ha-refresh" type="number" min="5" max="120" value="${Number(haW.options.refresh_sec || 15)}" />
             </label>
+            <label class="s-label" style="display:flex;flex-direction:column;gap:4px;">Тариф (zł/кВт⋅ч)
+              <input class="s-input num" id="s-ha-tariff" type="number" step="0.01" min="0" max="20" value="${Number(haW.options.tariff_pln_kwh ?? 0.97)}" />
+            </label>
+            <label class="s-label" style="display:flex;flex-direction:column;gap:4px;">Фикс (zł/мес)
+              <input class="s-input num" id="s-ha-fixed" type="number" step="1" min="0" max="500" value="${Number(haW.options.fixed_monthly_pln ?? 32)}" />
+            </label>
           </div>
           <div class="s-row" style="justify-content:flex-start;gap:8px;">
             <button type="button" class="s-btn primary" id="s-ha-connect">Сохранить и проверить HA</button>
@@ -3544,6 +3668,14 @@
       // Smart Home bindings
       $("s-ha-refresh").addEventListener("input", (e) => {
         haW.options.refresh_sec = Math.max(5, Math.min(120, parseInt(e.target.value, 10) || 15));
+        markDirty();
+      });
+      $("s-ha-tariff").addEventListener("input", (e) => {
+        haW.options.tariff_pln_kwh = Math.max(0, Math.min(20, parseFloat(e.target.value) || 0));
+        markDirty();
+      });
+      $("s-ha-fixed").addEventListener("input", (e) => {
+        haW.options.fixed_monthly_pln = Math.max(0, Math.min(500, parseFloat(e.target.value) || 0));
         markDirty();
       });
       $("s-ha-connect").addEventListener("click", async () => {

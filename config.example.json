@@ -120,6 +120,8 @@
       "enabled": true,
       "options": {
         "refresh_sec": 15,
+        "tariff_pln_kwh": 0.97,
+        "fixed_monthly_pln": 32.0,
         "entities": [],
         "labels": {}
       }

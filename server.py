@@ -349,6 +349,8 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
                 "enabled": enabled,
                 "options": {
                     "refresh_sec": _clamp_int(opts.get("refresh_sec", 15), 5, 120, 15),
+                    "tariff_pln_kwh": round(_clamp_float(opts.get("tariff_pln_kwh", 0.97), 0.0, 20.0, 0.97), 3),
+                    "fixed_monthly_pln": round(_clamp_float(opts.get("fixed_monthly_pln", 32.0), 0.0, 500.0, 32.0), 2),
                     "entities": entities_out,
                     "labels": labels_out,
                 },

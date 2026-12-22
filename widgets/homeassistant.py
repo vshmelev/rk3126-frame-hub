@@ -7,12 +7,15 @@ Credentials (URL and Long-Lived Access Token) are stored separately in
 
 from __future__ import annotations
 
+import calendar
+import datetime
 import json
 import os
 import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -62,6 +65,10 @@ EXCLUDED_ENTITY_SUBSTRINGS = (
     "_download_speed",
     "_upload_speed",
     "deskjet",
+    "energy_daily",
+    "energy_weekly",
+    "energy_monthly",
+    "total_energy_kwh",
 )
 
 
@@ -121,6 +128,10 @@ class HomeAssistantService:
         self._cache_version: str | None = None
         self._cache_error: str | None = None
         self._cache_ttl = 4.0
+        self._hist_ts: float = 0.0
+        self._hist_entity: str | None = None
+        self._hist_data: dict[str, Any] | None = None
+        self._hist_ttl = 60.0
 
     # ---------------- SECRETS ----------------
     def _load_secrets(self) -> dict[str, str]:
@@ -383,6 +394,138 @@ class HomeAssistantService:
             "total_power_w": round(sum(power_source), 0) if power_source else None,
         }
 
+    def _parse_num(self, raw_state: str | None) -> float | None:
+        if raw_state is None:
+            return None
+        try:
+            v = float(raw_state)
+            return v if v == v else None
+        except (TypeError, ValueError):
+            return None
+
+    def _fetch_power_history(self, power_eid: str, *, force: bool = False) -> dict[str, Any] | None:
+        sec = self._load_secrets()
+        if not sec["token"] or not power_eid:
+            return None
+        now_ts = time.time()
+        with self._lock:
+            if (
+                not force
+                and self._hist_data is not None
+                and self._hist_entity == power_eid
+                and (now_ts - self._hist_ts) < self._hist_ttl
+            ):
+                return self._hist_data
+
+        start_dt = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=24)
+        start_iso = start_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        q = urllib.parse.quote(power_eid)
+        path = f"/api/history/period/{urllib.parse.quote(start_iso)}?filter_entity_id={q}&minimal_response=1&no_attributes=1"
+        try:
+            resp = self._request_json("GET", path, url=sec["url"], token=sec["token"], timeout=6.0)
+            series = resp[0] if isinstance(resp, list) and resp and isinstance(resp[0], list) else []
+            raw_pts: list[tuple[float, float]] = []
+            for item in series:
+                if not isinstance(item, dict):
+                    continue
+                val = self._parse_num(item.get("state"))
+                ts_str = str(item.get("last_changed") or item.get("last_updated") or "")
+                if val is None or not ts_str:
+                    continue
+                try:
+                    dt = datetime.datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+                    raw_pts.append((dt.timestamp(), val))
+                except ValueError:
+                    continue
+
+            if not raw_pts:
+                result: dict[str, Any] = {"entity_id": power_eid, "points": [], "min_w": None, "max_w": None, "avg_w": None}
+            else:
+                # Bucket down to max 60 points for lightweight SVG rendering on RK3126
+                if len(raw_pts) > 60:
+                    step = len(raw_pts) / 60.0
+                    sampled: list[list[float]] = []
+                    for i in range(60):
+                        chunk = raw_pts[int(i * step):max(int(i * step) + 1, int((i + 1) * step))]
+                        avg_t = sum(p[0] for p in chunk) / len(chunk)
+                        avg_v = sum(p[1] for p in chunk) / len(chunk)
+                        sampled.append([round(avg_t, 0), round(avg_v, 1)])
+                else:
+                    sampled = [[round(t, 0), round(v, 1)] for t, v in raw_pts]
+
+                vals = [p[1] for p in raw_pts]
+                result = {
+                    "entity_id": power_eid,
+                    "points": sampled,
+                    "min_w": round(min(vals), 1),
+                    "max_w": round(max(vals), 1),
+                    "avg_w": round(sum(vals) / len(vals), 1),
+                }
+            with self._lock:
+                self._hist_ts = time.time()
+                self._hist_entity = power_eid
+                self._hist_data = result
+            return result
+        except Exception:
+            with self._lock:
+                return self._hist_data
+
+    def _build_energy_stats(
+        self,
+        raw_states: list[dict[str, Any]],
+        options: dict[str, Any],
+        avg_power_w: float | None,
+        cur_power_w: float | None,
+    ) -> dict[str, Any]:
+        by_id = {str(r.get("entity_id") or ""): r for r in raw_states}
+        tariff = float(options.get("tariff_pln_kwh", 0.97) if options.get("tariff_pln_kwh") is not None else 0.97)
+        fixed_mo = float(options.get("fixed_monthly_pln", 32.0) if options.get("fixed_monthly_pln") is not None else 32.0)
+
+        def val(eid: str) -> float | None:
+            r = by_id.get(eid)
+            return self._parse_num(r.get("state")) if r else None
+
+        total_kwh = val("sensor.total_energy_kwh")
+        daily_kwh = val("sensor.energy_daily")
+        weekly_kwh = val("sensor.energy_weekly")
+        monthly_kwh = val("sensor.energy_monthly")
+
+        now_local = datetime.datetime.now()
+        days_in_month = calendar.monthrange(now_local.year, now_local.month)[1]
+
+        # Honest month forecast: use monthly_kwh only once >= 24h of meaningful usage accumulated
+        month_elapsed_days = (now_local.day - 1) + (now_local.hour + now_local.minute / 60.0) / 24.0
+        est_w = avg_power_w if (avg_power_w is not None and avg_power_w > 0) else cur_power_w
+        if monthly_kwh is not None and monthly_kwh >= 1.5 and month_elapsed_days >= 1.0:
+            forecast_kwh = (monthly_kwh / month_elapsed_days) * days_in_month
+            forecast_basis = "month_history"
+        elif est_w is not None and est_w > 0:
+            forecast_kwh = (est_w * 24.0 * days_in_month) / 1000.0
+            forecast_basis = "avg_power"
+        else:
+            forecast_kwh = None
+            forecast_basis = "none"
+
+        def cost_var(kwh: float | None) -> float | None:
+            return round(kwh * tariff, 2) if kwh is not None else None
+
+        return {
+            "available": any(x is not None for x in (daily_kwh, weekly_kwh, monthly_kwh, total_kwh)),
+            "tariff_pln_kwh": round(tariff, 3),
+            "fixed_monthly_pln": round(fixed_mo, 2),
+            "total_kwh": round(total_kwh, 3) if total_kwh is not None else None,
+            "daily_kwh": round(daily_kwh, 3) if daily_kwh is not None else None,
+            "daily_pln": cost_var(daily_kwh),
+            "weekly_kwh": round(weekly_kwh, 3) if weekly_kwh is not None else None,
+            "weekly_pln": cost_var(weekly_kwh),
+            "monthly_kwh": round(monthly_kwh, 3) if monthly_kwh is not None else None,
+            "monthly_pln_var": cost_var(monthly_kwh),
+            "monthly_pln_total": round(monthly_kwh * tariff + fixed_mo, 2) if monthly_kwh is not None else None,
+            "forecast_kwh": round(forecast_kwh, 1) if forecast_kwh is not None else None,
+            "forecast_pln": round(forecast_kwh * tariff + fixed_mo, 0) if forecast_kwh is not None else None,
+            "forecast_basis": forecast_basis,
+        }
+
     # ---------------- PUBLIC API ----------------
     def get_dashboard(self, options: dict[str, Any] | None = None, *, force: bool = False) -> dict[str, Any]:
         sec = self._load_secrets()
@@ -390,7 +533,7 @@ class HomeAssistantService:
         selected_ids = [str(x).strip() for x in (opts.get("entities") or []) if str(x).strip()]
         labels = opts.get("labels") if isinstance(opts.get("labels"), dict) else {}
 
-        base = {
+        base: dict[str, Any] = {
             "url": sec["url"],
             "has_token": bool(sec["token"]),
             "configured": bool(sec["token"]),
@@ -402,6 +545,8 @@ class HomeAssistantService:
             "auto_selected": not bool(selected_ids),
             "entities": [],
             "summary": self._build_summary([]),
+            "energy": None,
+            "power_history": None,
         }
 
         if not sec["token"]:
@@ -430,8 +575,26 @@ class HomeAssistantService:
         else:
             chosen = self._auto_select(formatted_all)
 
+        summary = self._build_summary(chosen)
         base["entities"] = chosen
-        base["summary"] = self._build_summary(chosen)
+        base["summary"] = summary
+
+        # Find total power entity for 24h history curve & energy forecast
+        power_eid = None
+        for candidate in ("sensor.main_module_total_power",):
+            if candidate in by_id:
+                power_eid = candidate
+                break
+        if not power_eid:
+            for e in chosen:
+                if e["domain"] == "sensor" and (e["device_class"] == "power" or e["unit"] == "W"):
+                    if "total" in e["entity_id"].lower():
+                        power_eid = e["entity_id"]
+                        break
+        power_hist = self._fetch_power_history(power_eid, force=force) if power_eid else None
+        base["power_history"] = power_hist
+        avg_w = (power_hist or {}).get("avg_w")
+        base["energy"] = self._build_energy_stats(raw_states, opts, avg_w, summary.get("total_power_w"))
         return base
 
     def discover_entities(self) -> dict[str, Any]:
