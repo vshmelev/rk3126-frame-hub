@@ -27,6 +27,20 @@ STATS_FILE = Path("/run/readsb/stats.json")
 TAR1090_DB_DIRS = (
     Path("/usr/local/share/tar1090/git-db/db"),
 )
+AIRPORT_COORDS_FILES = (
+    Path("/usr/local/share/tar1090/git-db/airport-coords.json"),
+)
+ADSBDB_CALLSIGN_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
+EMERGENCY_SQUAWKS = {
+    "7700": "ЧС",
+    "7600": "Связь",
+    "7500": "Захват",
+}
+_RU_DIRS = ("С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ")
+
+
+def _bearing_to_ru(brg: float) -> str:
+    return _RU_DIRS[int(((brg + 22.5) % 360.0) // 45.0)]
 AIRCRAFT_URLS = (
     "http://127.0.0.1:8080/data/aircraft.json",
     "http://127.0.0.1/dump1090/data/aircraft.json",
@@ -143,7 +157,11 @@ class RadarService:
         self.lock = threading.Lock()
         self.stats_date = today_iso(self.location.get_timezone())
         self.seen_hex: set[str] = set()
+        self.seen_airlines: set[str] = set()
+        self.seen_types: set[str] = set()
         self.max_range_km = 0.0
+        self.max_range_meta: dict[str, Any] | None = None
+        self.recent_seen: list[dict[str, Any]] = []
         self._fr24_cache_ts = 0.0
         self._fr24_status = "offline"
         self._boot_ts = time.time()
@@ -156,6 +174,12 @@ class RadarService:
         self._db_dir: Path | None = next((p for p in TAR1090_DB_DIRS if p.is_dir()), None)
         self._db_cache: dict[str, dict[str, Any]] = {}
         self._ac_meta_cache: dict[str, dict[str, Any]] = {}
+        self._route_lock = threading.Lock()
+        self._route_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._route_inflight: set[str] = set()
+        self._airport_key: tuple[float, float, int] | None = None
+        self._airport_data: dict[str, Any] | None = None
+        self._airports_raw: dict[str, Any] | None = None
 
     def _load_db_shard(self, prefix: str) -> dict[str, Any]:
         if prefix in self._db_cache:
@@ -268,12 +292,103 @@ class RadarService:
             pass
         return self._outline_pts
 
+    def _get_nearest_airport(self, home_lat: float, home_lon: float, max_km: float) -> dict[str, Any] | None:
+        key = (round(home_lat, 2), round(home_lon, 2), int(max_km))
+        if self._airport_key == key:
+            return self._airport_data
+        self._airport_key = key
+        if self._airports_raw is None:
+            path = next((p for p in AIRPORT_COORDS_FILES if p.is_file()), None)
+            if path is None:
+                self._airports_raw = {}
+            else:
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8", errors="ignore"))
+                    self._airports_raw = raw if isinstance(raw, dict) else {}
+                except Exception:
+                    self._airports_raw = {}
+        best: tuple[float, float, str] | None = None
+        for code, coords in (self._airports_raw or {}).items():
+            # Prefer 4-letter ICAO codes (e.g. EPWR) over duplicate 3-letter IATA entries
+            if len(code) != 4 or not code.isalpha() or not isinstance(coords, (list, tuple)) or len(coords) < 2:
+                continue
+            try:
+                lat_a, lon_a = float(coords[0]), float(coords[1])
+            except (TypeError, ValueError):
+                continue
+            if abs(lat_a - home_lat) > 1.5 or abs(lon_a - home_lon) > 2.5:
+                continue
+            dk, brg = haversine_km_and_bearing(home_lat, home_lon, lat_a, lon_a)
+            if dk <= max_km and (best is None or dk < best[0]):
+                best = (dk, brg, code)
+        self._airport_data = (
+            {"icao": best[2], "distance_km": round(best[0], 1), "bearing_deg": round(best[1], 1)}
+            if best is not None else None
+        )
+        return self._airport_data
+
+    def _fetch_route_worker(self, cs: str) -> None:
+        info: dict[str, Any] = {}
+        try:
+            url = ADSBDB_CALLSIGN_URL.format(callsign=urllib.request.quote(cs, safe=""))
+            req = urllib.request.Request(url, headers={"User-Agent": "rk3126-frame-hub"})
+            with urllib.request.urlopen(req, timeout=4.0) as resp:
+                if resp.status == 200:
+                    payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                    fr = (payload.get("response") or {}).get("flightroute") or {}
+                    if isinstance(fr, dict) and fr:
+                        orig = fr.get("origin") or {}
+                        dest = fr.get("destination") or {}
+                        air = fr.get("airline") or {}
+                        o_code = str(orig.get("iata_code") or orig.get("icao_code") or "").strip()
+                        d_code = str(dest.get("iata_code") or dest.get("icao_code") or "").strip()
+                        if o_code and d_code:
+                            info = {
+                                "origin": o_code,
+                                "origin_city": str(orig.get("municipality") or "").strip(),
+                                "destination": d_code,
+                                "destination_city": str(dest.get("municipality") or "").strip(),
+                                "route": f"{o_code} → {d_code}",
+                                "airline_api": str(air.get("name") or "").strip(),
+                                "callsign_iata": str(fr.get("callsign_iata") or "").strip(),
+                            }
+        except Exception:
+            info = {}
+        with self._route_lock:
+            if len(self._route_cache) > 256:
+                self._route_cache.clear()
+            self._route_cache[cs] = (time.time(), info)
+            self._route_inflight.discard(cs)
+
+    def _lookup_route_async(self, callsign: str) -> dict[str, Any]:
+        cs = (callsign or "").strip().upper()
+        if not cs or len(cs) < 4:
+            return {}
+        now = time.time()
+        with self._route_lock:
+            cached = self._route_cache.get(cs)
+            if cached is not None:
+                ts, info = cached
+                ttl = 21600.0 if info else 1800.0
+                if now - ts < ttl:
+                    return info
+            if cs in self._route_inflight or len(self._route_inflight) >= 2:
+                return cached[1] if cached is not None else {}
+            self._route_inflight.add(cs)
+        t = threading.Thread(target=self._fetch_route_worker, args=(cs,), daemon=True)
+        t.start()
+        return {}
+
     def _reset_if_new_day(self) -> None:
         today = today_iso(self.location.get_timezone())
         if today != self.stats_date:
             self.stats_date = today
             self.seen_hex.clear()
+            self.seen_airlines.clear()
+            self.seen_types.clear()
             self.max_range_km = 0.0
+            self.max_range_meta = None
+            self.recent_seen.clear()
 
     def _check_fr24_status(self) -> str:
         now = time.time()
@@ -346,11 +461,11 @@ class RadarService:
                         continue
 
                     dist_km, bearing = haversine_km_and_bearing(home_lat, home_lon, lat_f, lon_f)
-                    if dist_km > self.max_range_km:
-                        self.max_range_km = dist_km
 
                     alt_raw = item.get("alt_baro", item.get("alt_geom", item.get("altitude")))
                     alt_ft = int(alt_raw) if isinstance(alt_raw, (int, float)) else None
+                    nav_alt_raw = item.get("nav_altitude_mcp", item.get("nav_altitude_fms"))
+                    nav_alt_ft = int(nav_alt_raw) if isinstance(nav_alt_raw, (int, float)) else None
                     gs_raw = item.get("gs", item.get("speed"))
                     gs_kt = float(gs_raw) if isinstance(gs_raw, (int, float)) else None
                     track_raw = item.get("track")
@@ -360,6 +475,11 @@ class RadarService:
                     squawk = item.get("squawk")
                     rssi_raw = item.get("rssi")
                     rssi = round(float(rssi_raw), 1) if isinstance(rssi_raw, (int, float)) else None
+                    mach_raw = item.get("mach")
+                    mach = round(float(mach_raw), 2) if isinstance(mach_raw, (int, float)) else None
+                    wd_raw = item.get("wd")
+                    ws_raw = item.get("ws")
+                    oat_raw = item.get("oat")
 
                     # Hold last known telemetry for 90s so sporadic frames don't flicker to "-"
                     mem = self._ac_memory.get(hex_code) or {}
@@ -367,6 +487,8 @@ class RadarService:
                         mem = {}
                     if alt_ft is None:
                         alt_ft = mem.get("alt_ft")
+                    if nav_alt_ft is None:
+                        nav_alt_ft = mem.get("nav_alt_ft")
                     if gs_kt is None:
                         gs_kt = mem.get("gs_kt")
                     if track is None:
@@ -381,6 +503,7 @@ class RadarService:
                     self._ac_memory[hex_code] = {
                         "ts": now_ts,
                         "alt_ft": alt_ft,
+                        "nav_alt_ft": nav_alt_ft,
                         "gs_kt": gs_kt,
                         "track": track,
                         "vr_fpm": vr_fpm,
@@ -391,9 +514,47 @@ class RadarService:
                     has_callsign = bool(raw_flight)
                     callsign = raw_flight or hex_code.upper()
                     alt_m = round(alt_ft * 0.3048) if alt_ft is not None else None
+                    nav_alt_m = round(nav_alt_ft * 0.3048) if nav_alt_ft is not None else None
                     meta = self._lookup_aircraft_meta(hex_code)
+                    type_code = meta.get("type_code", "")
                     type_label = _prettify_type_desc(meta.get("type_desc", ""))
                     airline = _airline_from_callsign(raw_flight) if has_callsign else ""
+                    route_info = self._lookup_route_async(raw_flight) if has_callsign else {}
+                    if not airline and route_info.get("airline_api"):
+                        airline = str(route_info["airline_api"])
+                    sq_str = str(squawk).strip() if squawk is not None else ""
+                    emergency_label = EMERGENCY_SQUAWKS.get(sq_str, "")
+
+                    if airline:
+                        self.seen_airlines.add(airline)
+                    if type_code:
+                        self.seen_types.add(type_code)
+                    if dist_km > self.max_range_km:
+                        self.max_range_km = dist_km
+                        self.max_range_meta = {
+                            "callsign": callsign if has_callsign else (meta.get("reg") or callsign),
+                            "reg": meta.get("reg", ""),
+                            "distance_km": round(dist_km, 1),
+                            "bearing_deg": round(bearing, 1),
+                            "dir": _bearing_to_ru(bearing),
+                        }
+                    if hex_code:
+                        existing = next((r for r in self.recent_seen if r["hex"] == hex_code), None)
+                        rec = {
+                            "hex": hex_code,
+                            "callsign": callsign,
+                            "airline": airline,
+                            "type_desc": type_label or type_code,
+                            "reg": meta.get("reg", ""),
+                            "route": route_info.get("route", ""),
+                            "max_km": round(max(dist_km, existing["max_km"]) if existing else dist_km, 1),
+                            "last_ts": int(now_ts),
+                        }
+                        if existing is not None:
+                            self.recent_seen.remove(existing)
+                        self.recent_seen.insert(0, rec)
+                        if len(self.recent_seen) > 15:
+                            del self.recent_seen[15:]
 
                     # Append to compact trail (max 14 pts, skip if moved < 0.7 km)
                     tr = self._trails.setdefault(hex_code, [])
@@ -408,16 +569,28 @@ class RadarService:
                         "has_callsign": has_callsign,
                         "airline": airline,
                         "reg": meta.get("reg", ""),
-                        "type_code": meta.get("type_code", ""),
+                        "type_code": type_code,
                         "type_desc": type_label,
                         "military": bool(meta.get("military", False)),
+                        "route": route_info.get("route", ""),
+                        "origin": route_info.get("origin", ""),
+                        "origin_city": route_info.get("origin_city", ""),
+                        "destination": route_info.get("destination", ""),
+                        "destination_city": route_info.get("destination_city", ""),
+                        "callsign_iata": route_info.get("callsign_iata", ""),
+                        "emergency_label": emergency_label,
                         "lat": round(lat_f, 4),
                         "lon": round(lon_f, 4),
                         "distance_km": round(dist_km, 1),
                         "bearing_deg": round(bearing, 1),
                         "alt_ft": alt_ft,
                         "alt_m": alt_m,
+                        "nav_alt_m": nav_alt_m,
                         "speed_kmh": round(gs_kt * 1.852) if gs_kt is not None else None,
+                        "mach": mach,
+                        "wind_deg": int(wd_raw) if isinstance(wd_raw, (int, float)) else None,
+                        "wind_kt": int(ws_raw) if isinstance(ws_raw, (int, float)) else None,
+                        "oat_c": round(float(oat_raw), 1) if isinstance(oat_raw, (int, float)) else None,
                         "track": round(track, 1) if track is not None else 0.0,
                         "vr_fpm": int(vr_fpm or 0),
                         "squawk": squawk,
@@ -438,17 +611,23 @@ class RadarService:
                     "in_range": len(visible),
                     "total_tracked": len(aircraft),
                     "seen_today": len(self.seen_hex),
+                    "unique_airlines": len(self.seen_airlines),
+                    "unique_types": len(self.seen_types),
                     "max_range_km": round(self.max_range_km, 1),
+                    "max_range_meta": self.max_range_meta,
+                    "recent_seen": list(self.recent_seen),
                     "msgs_per_sec": self._read_msgs_per_sec(),
                     "fr24_status": self._check_fr24_status(),
                 }
                 outline = self._read_outline(home_lat, home_lon)
+                airport = self._get_nearest_airport(home_lat, home_lon, max_km)
 
             return {
                 "mode": "live",
                 "source": source,
                 "center": {"lat": home_lat, "lon": home_lon, "name": home_city},
                 "range_km": max_km,
+                "airport": airport,
                 "aircraft": visible,
                 "nearest": aircraft[0] if aircraft else None,
                 "outline": outline,

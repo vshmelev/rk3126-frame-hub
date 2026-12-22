@@ -671,6 +671,9 @@
     .rstat { padding: 10px 12px; border-radius: 13px; background: var(--surface-soft); display: flex; flex-direction: column; gap: 2px; }
     .rstat-lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); }
     .rstat-val { font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .rstat-sub { font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ac-nav { font-size: 0.68rem; color: var(--text-muted); margin-left: 4px; font-weight: 400; }
+    .ac-table tr.emergency td { background: rgba(255, 126, 117, 0.14); }
 
     .aircraft-table-card { flex: 1; display: flex; flex-direction: column; padding: 14px 16px; gap: 10px; }
     .ac-table-wrap { flex: 1; overflow-y: auto; min-height: 0; }
@@ -1953,6 +1956,10 @@
                   <text x="11" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">З</text>
                   <text x="389" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">В</text>
                   <polygon id="rf-outline" points="" fill="rgba(108,180,255,0.065)" stroke="rgba(108,180,255,0.34)" stroke-width="1.2" stroke-linejoin="round" style="display:none;" />
+                  <g id="rf-airport" style="display:none;">
+                    <rect x="-3.5" y="-3.5" width="7" height="7" transform="rotate(45)" fill="rgba(108,180,255,0.22)" stroke="#6cb4ff" stroke-width="1.2" />
+                    <text id="rf-airport-lbl" x="-6" y="-8" text-anchor="end" fill="#6cb4ff" font-size="9.5" font-weight="600" paint-order="stroke" stroke="rgba(6,12,24,0.9)" stroke-width="2.5" opacity="0.88">EPWR</text>
+                  </g>
                   <g id="rf-trails"></g>
                   <g id="rf-planes"></g>
                   <circle cx="200" cy="200" r="4.5" fill="var(--accent)" />
@@ -1973,7 +1980,7 @@
             <div class="card radar-stats-grid">
               <div class="rstat"><span class="rstat-lbl">В радиусе</span><span class="rstat-val" id="rf-inrange">0</span></div>
               <div class="rstat"><span class="rstat-lbl">Уникальных за день</span><span class="rstat-val" id="rf-seen">—</span></div>
-              <div class="rstat"><span class="rstat-lbl">Макс. дальность</span><span class="rstat-val" id="rf-maxkm">—</span></div>
+              <div class="rstat"><span class="rstat-lbl">Макс. дальность</span><span class="rstat-val" id="rf-maxkm">—</span><span class="rstat-sub" id="rf-maxkm-sub"></span></div>
               <div class="rstat"><span class="rstat-lbl">FR24 фидер</span><span class="rstat-val" id="rf-fr24">—</span></div>
             </div>
 
@@ -2955,6 +2962,24 @@
         if (outlineLeg) outlineLeg.style.display = "none";
       }
 
+      // Nearest airport marker (e.g. EPWR) from local tar1090 airport-coords.json
+      const apEl = $("rf-airport");
+      const ap = data.airport || null;
+      if (apEl) {
+        if (isLive && ap && ap.distance_km <= maxKm) {
+          const rAp = Math.min(1, ap.distance_km / maxKm) * 176;
+          const radAp = (ap.bearing_deg * Math.PI) / 180;
+          const xAp = 200 + rAp * Math.sin(radAp);
+          const yAp = 200 - rAp * Math.cos(radAp);
+          apEl.setAttribute("transform", `translate(${xAp.toFixed(1)}, ${yAp.toFixed(1)})`);
+          const apLbl = $("rf-airport-lbl");
+          if (apLbl) apLbl.textContent = ap.icao || "";
+          apEl.style.display = "";
+        } else {
+          apEl.style.display = "none";
+        }
+      }
+
       const isNight = document.body.getAttribute("data-theme") === "night";
       const trailsLayer = $("rf-trails");
       if (trailsLayer) {
@@ -2995,7 +3020,7 @@
           e.iconG.style.transform = `rotate(${e.track.toFixed(1)}deg)`;
         }
         e.pulse.style.display = isNear ? "" : "none";
-        const col = ac.military && !isNight ? "#ff7e75" : altColor(ac.alt_m, isNight);
+        const col = (ac.military || ac.emergency_label) && !isNight ? "#ff7e75" : altColor(ac.alt_m, isNight);
         e.plane.setAttribute("fill", col); e.leader.setAttribute("stroke", col);
         e.label.setAttribute("fill", isNear ? "#ffffff" : "var(--radar-label)");
         e.label.setAttribute("font-size", isNear ? "12" : "10.5");
@@ -3011,12 +3036,18 @@
       $("rf-inrange").textContent = String(st.in_range ?? list.length);
       $("rf-seen").textContent = isLive ? String(st.seen_today ?? 0) : "—";
       $("rf-maxkm").textContent = isLive && st.max_range_km ? `${Math.round(st.max_range_km)} км` : "—";
+      const maxSubEl = $("rf-maxkm-sub");
+      if (maxSubEl) {
+        const mm = st.max_range_meta;
+        maxSubEl.textContent = isLive && mm && mm.callsign ? `${mm.callsign}${mm.dir ? ` · ${mm.dir}` : ""}` : "";
+      }
       $("rf-fr24").textContent = isLive ? (st.fr24_status === "online" ? "Онлайн" : st.fr24_status || "—") : "Демо";
 
       $("rf-tbody").innerHTML = list.length ? list.map((ac, idx) => {
         const trend = ac.vr_fpm > 200 ? " ↑" : (ac.vr_fpm < -200 ? " ↓" : "");
         const rssiTxt = ac.rssi != null ? `${ac.rssi.toFixed(1)} дБ` : "—";
         const altCol = altColor(ac.alt_m, isNight);
+        const isEmerg = Boolean(ac.emergency_label);
         const hasCs = ac.has_callsign !== false;
         const mainId = hasCs ? (ac.callsign || ac.hex) : (ac.reg || ac.callsign || ac.hex);
         const modelTxt = ac.type_desc || ac.type_code || "";
@@ -3024,22 +3055,31 @@
         if (modelTxt) subParts.push(modelTxt);
         if (hasCs && ac.reg) subParts.push(ac.reg);
         else if (!hasCs && ac.reg && ac.hex) subParts.push(`ICAO ${String(ac.hex).toUpperCase()}`);
+        if (ac.route) subParts.push(ac.route);
+        const showNavAlt = ac.nav_alt_m != null && ac.alt_m != null && Math.abs(ac.nav_alt_m - ac.alt_m) >= 300;
+        const navHtml = showNavAlt
+          ? `<span class="ac-nav">${ac.nav_alt_m > ac.alt_m ? "↗" : "↘"}${ac.nav_alt_m.toLocaleString("ru-RU")}</span>`
+          : "";
         const tipParts = [
           ac.hex ? `ICAO: ${String(ac.hex).toUpperCase()}` : "",
           ac.type_code ? `Тип: ${ac.type_code}` : "",
           ac.reg ? `Рег.: ${ac.reg}` : "",
+          ac.route ? `Маршрут: ${ac.route}` : "",
           ac.squawk ? `Squawk: ${ac.squawk}` : "",
+          ac.mach != null ? `M ${ac.mach}` : "",
+          ac.wind_kt != null ? `Ветер: ${ac.wind_kt} уз` : "",
+          ac.oat_c != null ? `OAT: ${ac.oat_c}°C` : "",
         ].filter(Boolean);
         return `
-          <tr class="${idx === 0 ? "nearest" : ""}" title="${esc(tipParts.join(" · "))}">
+          <tr class="${isEmerg ? "emergency" : (idx === 0 ? "nearest" : "")}" title="${esc(tipParts.join(" · "))}">
             <td>
               <div class="ac-cs-wrap">
-                <span><span class="rl-dot" style="background:${ac.military && !isNight ? '#ff7e75' : altCol};margin-right:6px;vertical-align:middle;"></span>${esc(mainId)}${ac.airline ? `<span class="ac-air">${esc(ac.airline)}</span>` : ""}${ac.military ? `<span class="ac-mil">MIL</span>` : ""}</span>
+                <span><span class="rl-dot" style="background:${(ac.military || isEmerg) && !isNight ? '#ff7e75' : altCol};margin-right:6px;vertical-align:middle;"></span>${esc(mainId)}${ac.airline ? `<span class="ac-air">${esc(ac.airline)}</span>` : ""}${ac.military ? `<span class="ac-mil">MIL</span>` : ""}${isEmerg ? `<span class="ac-mil">SQ ${esc(ac.squawk)} · ${esc(ac.emergency_label)}</span>` : ""}</span>
                 ${subParts.length ? `<span class="ac-sub">${esc(subParts.join(" · "))}</span>` : ""}
               </div>
             </td>
             <td class="ac-right">${ac.distance_km.toFixed(0)}</td>
-            <td class="ac-right" style="color:${altCol};">${ac.alt_m != null ? `${ac.alt_m.toLocaleString("ru-RU")} м${trend}` : "—"}</td>
+            <td class="ac-right" style="color:${altCol};">${ac.alt_m != null ? `${ac.alt_m.toLocaleString("ru-RU")} м${trend}${navHtml}` : "—"}</td>
             <td class="ac-right">${ac.speed_kmh != null ? `${ac.speed_kmh}` : "—"}</td>
             <td class="ac-right">${Math.round(ac.track || 0)}°</td>
             <td class="ac-right" style="color:var(--text-muted);">${rssiTxt}</td>
