@@ -161,7 +161,12 @@ class MarketsService:
             "ok": True,
         }
 
-    def _fetch_screener_items(self, scr_id: str, count: int = 5) -> list[dict[str, Any]]:
+    def _fetch_screener_items(
+        self,
+        scr_id: str,
+        count: int = 5,
+        chart_range: str = "1d",
+    ) -> list[dict[str, Any]]:
         count = max(1, min(int(count), 8))
         url = (
             "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved"
@@ -177,16 +182,32 @@ class MarketsService:
             price = q.get("regularMarketPrice")
             if price is None:
                 continue
+            sym = str(q.get("symbol") or "").strip()
             chg = q.get("regularMarketChangePercent")
+            spark: list[float] = []
+            ref_price: float | None = None
+            try:
+                chart_it = self._fetch_chart_item(
+                    {"symbol": sym, "label": sym, "decimals": None, "currency": None},
+                    chart_range=chart_range,
+                )
+                if chart_it:
+                    spark = chart_it.get("sparkline") or []
+                    ref_price = chart_it.get("ref_price")
+                    if chart_range != "1d" and chart_it.get("change_pct") is not None:
+                        chg = chart_it["change_pct"]
+            except Exception:
+                pass
             items.append({
-                "symbol": str(q.get("symbol") or "").strip(),
-                "label": str(q.get("symbol") or "").strip(),
+                "symbol": sym,
+                "label": sym,
                 "subtitle": _short_company_name(q.get("shortName") or q.get("longName")),
                 "price": float(price),
                 "currency": str(q.get("currency") or ""),
                 "decimals": 2 if float(price) < 500 else 0,
                 "change_pct": round(float(chg), 2) if chg is not None else None,
-                "sparkline": [],
+                "ref_price": ref_price,
+                "sparkline": spark,
                 "market_state": str(q.get("marketState") or ""),
                 "ok": True,
             })
@@ -273,7 +294,7 @@ class MarketsService:
                     if ptype == "screener":
                         scr_id = str(p_cfg.get("scr_id") or "day_gainers")
                         count = int(p_cfg.get("count", 5))
-                        items = self._fetch_screener_items(scr_id, count=count)
+                        items = self._fetch_screener_items(scr_id, count=count, chart_range=chart_range)
                         page_live = bool(items)
                     elif ptype == "trending":
                         region = str(p_cfg.get("region") or "US")
