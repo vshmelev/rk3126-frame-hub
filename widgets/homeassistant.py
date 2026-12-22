@@ -498,14 +498,30 @@ class HomeAssistantService:
         weekly_kwh = val("sensor.energy_weekly")
         monthly_kwh = val("sensor.energy_monthly")
 
+        # Honest month forecast: measure real elapsed collection time from utility_meter last_reset
+        # so mid-month setup doesn't divide 1 day of data by 22 calendar days.
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
         now_local = datetime.datetime.now()
         days_in_month = calendar.monthrange(now_local.year, now_local.month)[1]
-
-        # Honest month forecast: use monthly_kwh only once >= 24h of meaningful usage accumulated
         month_elapsed_days = (now_local.day - 1) + (now_local.hour + now_local.minute / 60.0) / 24.0
+        meter_elapsed_days: float | None = None
+        monthly_raw = by_id.get("sensor.energy_monthly") or {}
+        last_reset_str = str((monthly_raw.get("attributes") or {}).get("last_reset") or "").strip()
+        if last_reset_str:
+            try:
+                reset_dt = datetime.datetime.fromisoformat(last_reset_str.replace("Z", "+00:00"))
+                if reset_dt.tzinfo is None:
+                    reset_dt = reset_dt.replace(tzinfo=datetime.timezone.utc)
+                diff_days = (now_utc - reset_dt).total_seconds() / 86400.0
+                if diff_days >= 0:
+                    meter_elapsed_days = diff_days
+            except ValueError:
+                meter_elapsed_days = None
+
+        elapsed_days = meter_elapsed_days if meter_elapsed_days is not None else month_elapsed_days
         est_w = avg_power_w if (avg_power_w is not None and avg_power_w > 0) else cur_power_w
-        if monthly_kwh is not None and monthly_kwh >= 1.5 and month_elapsed_days >= 1.0:
-            forecast_kwh = (monthly_kwh / month_elapsed_days) * days_in_month
+        if monthly_kwh is not None and monthly_kwh >= 1.5 and elapsed_days >= 1.0:
+            forecast_kwh = (monthly_kwh / elapsed_days) * days_in_month
             forecast_basis = "month_history"
         elif est_w is not None and est_w > 0:
             forecast_kwh = (est_w * 24.0 * days_in_month) / 1000.0
