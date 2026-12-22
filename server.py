@@ -570,7 +570,14 @@ class HubHandler(BaseHTTPRequestHandler):
 
         if path == "/api/radar":
             cfg = load_hub_config()
-            self._send_json(HTTPStatus.OK, RADAR_SERVICE.get_snapshot(get_radar_range_km(cfg)))
+            range_km = get_radar_range_km(cfg)
+            raw_r = (qs.get("range") or [""])[0].strip()
+            if raw_r:
+                try:
+                    range_km = max(20.0, min(400.0, float(raw_r)))
+                except ValueError:
+                    pass
+            self._send_json(HTTPStatus.OK, RADAR_SERVICE.get_snapshot(range_km))
             return
 
         if path == "/api/radar/aircraft":

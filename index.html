@@ -623,22 +623,27 @@
       gap: 16px;
     }
     .radar-full-card {
-      padding: 16px 20px;
+      padding: 14px 18px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       min-width: 0;
       overflow: hidden;
     }
-    .radar-stage { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-    .radar-box { position: relative; height: 100%; max-width: 100%; max-height: 700px; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
-    .radar-disk-bg {
-      position: absolute; width: 88%; height: 88%; border-radius: 50%;
-      background: radial-gradient(circle at 50% 50%, rgba(108,180,255,0.12) 0%, rgba(108,180,255,0.03) 55%, transparent 78%), var(--radar-bg);
-      pointer-events: none;
+    .radar-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
     }
-    body[data-theme="night"] .radar-disk-bg { background: radial-gradient(circle at 50% 50%, rgba(168,153,134,0.05) 0%, transparent 70%), var(--radar-bg); }
+    .radar-stage { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .radar-box { position: relative; height: 100%; max-width: 100%; max-height: 660px; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
+    .radar-box.south { width: 100%; height: auto; aspect-ratio: 3 / 2; max-height: 620px; }
+    .radar-disk-bg { display: none; }
     .radar-svg { position: relative; z-index: 1; width: 100%; height: 100%; display: block; }
+    body[data-theme="night"] #rf-bg-circle { opacity: 0.45; }
     @keyframes pulseRing { 0% { transform: scale(0.75); opacity: 0.8; } 100% { transform: scale(2.15); opacity: 0; } }
     .plane-node { transition: transform 2.05s linear; will-change: transform; }
     .plane-icon { transition: transform 1.2s linear; will-change: transform; }
@@ -1848,6 +1853,7 @@
       .radar-full-card, .radar-side, .aircraft-table-card, .radar-stats-grid { min-width: 0; max-width: 100%; width: 100%; overflow: hidden; }
       .radar-stage { width: 100%; min-width: 0; overflow: hidden; }
       .radar-box { width: 100%; height: auto; max-width: 340px; max-height: 340px; margin: 0 auto; }
+      .radar-box.south { max-width: 100%; max-height: 260px; aspect-ratio: 3 / 2; }
       .ac-table-wrap { overflow-x: auto; max-width: 100%; }
       .ac-table { min-width: 0; width: 100%; }
       .ac-table th, .ac-table td { padding: 7px 4px; font-size: 0.8rem; }
@@ -2017,10 +2023,28 @@
         </div>
         <div class="radar-layout">
           <div class="card radar-full-card">
+            <div class="radar-toolbar">
+              <div class="sh-scale-toggle" id="rf-view-toggle" role="group" aria-label="Сектор радара">
+                <button class="sh-scale-btn active" type="button" data-rf-view="full">360°</button>
+                <button class="sh-scale-btn" type="button" data-rf-view="south">Сектор Юг</button>
+              </div>
+              <div class="sh-scale-toggle" id="rf-range-toggle" role="group" aria-label="Масштаб радара">
+                <button class="sh-scale-btn" type="button" data-rf-range="50">50 км</button>
+                <button class="sh-scale-btn active" type="button" data-rf-range="110">110 км</button>
+                <button class="sh-scale-btn" type="button" data-rf-range="180">180 км</button>
+              </div>
+            </div>
             <div class="radar-stage">
-              <div class="radar-box">
-                <div class="radar-disk-bg" aria-hidden="true"></div>
+              <div class="radar-box" id="rf-box">
                 <svg class="radar-svg" id="rf-svg" viewBox="0 0 400 400" role="img" aria-label="Карта радара">
+                  <defs>
+                    <radialGradient id="rf-rad-bg" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stop-color="rgba(108,180,255,0.13)" />
+                      <stop offset="55%" stop-color="rgba(108,180,255,0.03)" />
+                      <stop offset="100%" stop-color="rgba(108,180,255,0)" />
+                    </radialGradient>
+                  </defs>
+                  <circle id="rf-bg-circle" cx="200" cy="200" r="176" fill="url(#rf-rad-bg)" />
                   <circle cx="200" cy="200" r="176" fill="none" stroke="var(--radar-ring)" stroke-width="1.5" />
                   <line x1="200" y1="24" x2="200" y2="376" stroke="var(--radar-grid)" stroke-width="1" stroke-dasharray="4 6" />
                   <line x1="24" y1="200" x2="376" y2="200" stroke="var(--radar-grid)" stroke-width="1" stroke-dasharray="4 6" />
@@ -2030,7 +2054,7 @@
                   <text id="rf-r1" x="205" y="156" fill="var(--text-muted)" font-size="11">30 км</text>
                   <text id="rf-r2" x="205" y="108" fill="var(--text-muted)" font-size="11">60 км</text>
                   <text id="rf-r3" x="205" y="46" fill="var(--text-muted)" font-size="11">100 км</text>
-                  <text x="200" y="16" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">С</text>
+                  <text id="rf-lbl-n" x="200" y="16" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">С</text>
                   <text x="200" y="394" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">Ю</text>
                   <text x="11" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">З</text>
                   <text x="389" y="204" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600">В</text>
@@ -2993,11 +3017,65 @@
       return "#9b87ff";
     };
 
+    const RADAR_VIEW_KEY = "frame_hub_radar_view_v1";
+    const RADAR_RANGE_KEY = "frame_hub_radar_range_v1";
+    let radarViewMode = (() => {
+      try { return localStorage.getItem(RADAR_VIEW_KEY) === "south" ? "south" : "full"; } catch (_) { return "full"; }
+    })();
+    let radarRangeKm = (() => {
+      try {
+        const v = Number(localStorage.getItem(RADAR_RANGE_KEY));
+        return [50, 110, 180].includes(v) ? v : 110;
+      } catch (_) { return 110; }
+    })();
+
+    function applyRadarViewControls() {
+      const box = $("rf-box");
+      const svg = $("rf-svg");
+      const lblN = $("rf-lbl-n");
+      const r1 = $("rf-r1"), r2 = $("rf-r2"), r3 = $("rf-r3");
+      const isSouth = radarViewMode === "south";
+      if (box) box.classList.toggle("south", isSouth);
+      if (svg) svg.setAttribute("viewBox", isSouth ? "14 152 372 248" : "0 0 400 400");
+      if (lblN) lblN.style.display = isSouth ? "none" : "";
+      if (r1 && r2 && r3) {
+        r1.setAttribute("y", isSouth ? "252" : "156");
+        r2.setAttribute("y", isSouth ? "300" : "108");
+        r3.setAttribute("y", isSouth ? "364" : "46");
+      }
+      document.querySelectorAll("[data-rf-view]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-rf-view") === radarViewMode);
+      });
+      document.querySelectorAll("[data-rf-range]").forEach((b) => {
+        b.classList.toggle("active", Number(b.getAttribute("data-rf-range")) === radarRangeKm);
+      });
+    }
+
+    document.querySelectorAll("[data-rf-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        radarViewMode = btn.getAttribute("data-rf-view") === "south" ? "south" : "full";
+        try { localStorage.setItem(RADAR_VIEW_KEY, radarViewMode); } catch (_) {}
+        applyRadarViewControls();
+        renderRadar();
+      });
+    });
+    document.querySelectorAll("[data-rf-range]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const v = Number(btn.getAttribute("data-rf-range"));
+        if (![50, 110, 180].includes(v)) return;
+        radarRangeKm = v;
+        try { localStorage.setItem(RADAR_RANGE_KEY, String(v)); } catch (_) {}
+        applyRadarViewControls();
+        fetchRadar();
+      });
+    });
+    applyRadarViewControls();
+
     function renderRadar() {
       const data = state.radarData;
       if (!data) return;
       const isLive = data.mode === "live";
-      const maxKm = data.range_km || 110;
+      const maxKm = data.range_km || radarRangeKm || 110;
       const city = state.config.city;
       $("radar-page-title").textContent = city && city !== "—" ? `Радар ADS-B · ${city}` : "Радар ADS-B";
       $("rf-r1").textContent = `${Math.round(maxKm * 0.27)} км`;
@@ -3099,6 +3177,9 @@
 
       const layer = $("rf-planes");
       const seen = new Set();
+      const placedBoxes = [];
+      const isSouthView = radarViewMode === "south";
+      const lblFontBase = isSouthView ? 9.5 : 10.5;
       list.forEach((ac, idx) => {
         const key = ac.hex || ac.callsign || `ac-${idx}`;
         seen.add(key);
@@ -3125,11 +3206,53 @@
         const col = (ac.military || ac.emergency_label) && !isNight ? "#ff7e75" : altColor(ac.alt_m, isNight);
         e.plane.setAttribute("fill", col); e.leader.setAttribute("stroke", col);
         e.label.setAttribute("fill", isNear ? "#ffffff" : "var(--radar-label)");
-        e.label.setAttribute("font-size", isNear ? "12" : "10.5");
+        e.label.setAttribute("font-size", isNear ? String(lblFontBase + 1) : String(lblFontBase));
         e.label.setAttribute("font-weight", isNear ? "700" : "500");
         const scopeMain = ac.has_callsign !== false ? (ac.callsign || "") : (ac.reg || ac.callsign || "");
         const tag = ac.type_code ? `${scopeMain} · ${ac.type_code}`.trim() : scopeMain;
         if (e.label.textContent !== tag) e.label.textContent = tag;
+
+        // Smart anti-overlap label placement (tries 6 surrounding slots)
+        const lw = Math.max(46, tag.length * (isNear ? 6.4 : 5.7));
+        const lh = 13;
+        const candidates = [
+          [11, -7, "start"],
+          [11, 13, "start"],
+          [-11, -7, "end"],
+          [-11, 13, "end"],
+          [11, -21, "start"],
+          [11, 27, "start"],
+          [-11, -21, "end"],
+          [-11, 27, "end"],
+        ];
+        const minX = isSouthView ? 18 : 6;
+        const maxX = isSouthView ? 382 : 394;
+        const minY = isSouthView ? 160 : 12;
+        const maxY = 392;
+        let bestCand = candidates[0];
+        let bestScore = Infinity;
+        for (const cand of candidates) {
+          const [ox, oy, anchor] = cand;
+          const bx1 = anchor === "start" ? x + ox : x + ox - lw;
+          const bx2 = bx1 + lw;
+          const by1 = y + oy - lh + 2;
+          const by2 = by1 + lh;
+          let score = 0;
+          if (bx1 < minX || bx2 > maxX || by1 < minY || by2 > maxY) score += 500;
+          for (const pb of placedBoxes) {
+            const oxLap = Math.max(0, Math.min(bx2, pb[2]) - Math.max(bx1, pb[0]));
+            const oyLap = Math.max(0, Math.min(by2, pb[3]) - Math.max(by1, pb[1]));
+            if (oxLap > 0 && oyLap > 0) score += oxLap * oyLap + 50;
+          }
+          if (score < bestScore) { bestScore = score; bestCand = cand; if (score === 0) break; }
+        }
+        const [ox, oy, anchor] = bestCand;
+        e.label.setAttribute("x", String(ox));
+        e.label.setAttribute("y", String(oy));
+        e.label.setAttribute("text-anchor", anchor);
+        const bx1 = anchor === "start" ? x + ox : x + ox - lw;
+        const by1 = y + oy - lh + 2;
+        placedBoxes.push([bx1, by1, bx1 + lw, by1 + lh]);
       });
       for (const [k, e] of planeNodes.entries()) {
         if (!seen.has(k)) { if (e.g.parentNode) e.g.parentNode.removeChild(e.g); planeNodes.delete(k); }
@@ -3352,7 +3475,7 @@
 
     async function fetchRadar() {
       try {
-        const res = await fetch("/api/radar", { cache: "no-store" });
+        const res = await fetch(`/api/radar?range=${encodeURIComponent(radarRangeKm)}`, { cache: "no-store" });
         if (!res.ok) return;
         state.radarData = await res.json();
         renderRadar();
