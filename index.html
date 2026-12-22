@@ -3061,8 +3061,8 @@
             const rad = (brg * Math.PI) / 180;
             return `${(200 + r * Math.sin(rad)).toFixed(1)},${(200 - r * Math.cos(rad)).toFixed(1)}`;
           }).join(" ");
-          const col = altColor(ac.alt_m, isNight);
-          return `<polyline points="${ptsStr}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.52"/>`;
+          const col = (ac.military || ac.emergency_label) && !isNight ? "#ff7e75" : altColor(ac.alt_m, isNight);
+          return `<polyline points="${ptsStr}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.72"/>`;
         }).join("");
       }
 

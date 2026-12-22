@@ -30,6 +30,7 @@ TAR1090_DB_DIRS = (
 AIRPORT_COORDS_FILES = (
     Path("/usr/local/share/tar1090/git-db/airport-coords.json"),
 )
+TAR1090_RUN_DIR = Path("/run/tar1090")
 ADSBDB_CALLSIGN_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
 ADSBDB_AIRCRAFT_URL = "https://api.adsbdb.com/v0/aircraft/{ident}"
 EMERGENCY_SQUAWKS = {
@@ -168,6 +169,8 @@ class RadarService:
         self._boot_ts = time.time()
         self._ac_memory: dict[str, dict[str, Any]] = {}
         self._trails: dict[str, list[list[float]]] = {}
+        self._tar_trails_ts = 0.0
+        self._tar_trails: dict[str, list[list[float]]] = {}
         self._outline_ts = 0.0
         self._outline_pts: list[list[float]] = []
         self._stats_ts = 0.0
@@ -258,6 +261,62 @@ class RadarService:
         except Exception:
             pass
         return self._msgs_per_sec
+
+    def _read_tar1090_trails(self, home_lat: float, home_lon: float) -> dict[str, list[list[float]]]:
+        """Load recent aircraft trails from tar1090's tiny gzipped history files (survives restarts)."""
+        now = time.time()
+        if now - self._tar_trails_ts < 8.0:
+            return self._tar_trails
+        self._tar_trails_ts = now
+        if not TAR1090_RUN_DIR.is_dir():
+            return {}
+        try:
+            files: list[Path] = sorted(TAR1090_RUN_DIR.glob("chunk_*.gz"))[-3:]
+            for name in ("current_large.gz", "current_small.gz"):
+                p = TAR1090_RUN_DIR / name
+                if p.is_file():
+                    files.append(p)
+            frames: list[tuple[float, list[Any]]] = []
+            for p in files:
+                try:
+                    raw = p.read_bytes()
+                    txt = gzip.decompress(raw).decode("utf-8", errors="ignore") if raw[:2] == b"\x1f\x8b" else raw.decode("utf-8", errors="ignore")
+                    obj = json.loads(txt)
+                    for fl in (obj.get("files") or []):
+                        ts = float(fl.get("now") or 0.0)
+                        ac_list = fl.get("aircraft") or []
+                        if ts > 0 and isinstance(ac_list, list):
+                            frames.append((ts, ac_list))
+                except Exception:
+                    continue
+            frames.sort(key=lambda x: x[0])
+            cutoff = now - 900.0
+            trails: dict[str, list[list[float]]] = {}
+            for ts, ac_list in frames:
+                if ts < cutoff:
+                    continue
+                for row in ac_list:
+                    if not isinstance(row, list) or len(row) < 6:
+                        continue
+                    hx = str(row[0] or "").strip().lower()
+                    lat, lon = row[4], row[5]
+                    if not hx or lat is None or lon is None:
+                        continue
+                    try:
+                        dk, brg = haversine_km_and_bearing(home_lat, home_lon, float(lat), float(lon))
+                    except (TypeError, ValueError):
+                        continue
+                    alt_raw = row[1]
+                    alt_m = round(float(alt_raw) * 0.3048) if isinstance(alt_raw, (int, float)) else 0
+                    pts = trails.setdefault(hx, [])
+                    if not pts or abs(pts[-1][0] - dk) + abs(pts[-1][1] - brg) * 0.5 >= 0.8:
+                        pts.append([round(dk, 1), round(brg, 1), alt_m])
+                        if len(pts) > 48:
+                            del pts[:-48]
+            self._tar_trails = trails
+        except Exception:
+            pass
+        return self._tar_trails
 
     def _read_outline(self, home_lat: float, home_lon: float) -> list[list[float]]:
         now = time.time()
@@ -508,6 +567,7 @@ class RadarService:
             aircraft: list[dict[str, Any]] = []
             with self.lock:
                 self._reset_if_new_day()
+                tar_trails = self._read_tar1090_trails(home_lat, home_lon)
                 for item in live_data.get("aircraft", []):
                     hex_code = str(item.get("hex", "")).strip().lower()
                     if hex_code:
@@ -619,12 +679,16 @@ class RadarService:
                         if len(self.recent_seen) > 15:
                             del self.recent_seen[15:]
 
-                    # Append to compact trail (max 14 pts, skip if moved < 0.7 km)
-                    tr = self._trails.setdefault(hex_code, [])
-                    if not tr or (abs(tr[-1][0] - dist_km) + abs(tr[-1][1] - bearing) * 0.5) >= 0.7:
-                        tr.append([round(dist_km, 1), round(bearing, 1), alt_m or 0])
-                        if len(tr) > 14:
-                            del tr[:-14]
+                    # Merge tar1090 history trail (restart-proof) with live in-memory trail
+                    tar_tr = tar_trails.get(hex_code) or []
+                    mem_tr = self._trails.setdefault(hex_code, [])
+                    if not mem_tr or (abs(mem_tr[-1][0] - dist_km) + abs(mem_tr[-1][1] - bearing) * 0.5) >= 0.7:
+                        mem_tr.append([round(dist_km, 1), round(bearing, 1), alt_m or 0])
+                        if len(mem_tr) > 36:
+                            del mem_tr[:-36]
+                    trail_pts = list(tar_tr if len(tar_tr) >= len(mem_tr) else mem_tr)
+                    if not trail_pts or abs(trail_pts[-1][0] - dist_km) + abs(trail_pts[-1][1] - bearing) * 0.3 >= 0.2:
+                        trail_pts.append([round(dist_km, 1), round(bearing, 1), alt_m or 0])
 
                     aircraft.append({
                         "hex": hex_code,
@@ -658,7 +722,7 @@ class RadarService:
                         "vr_fpm": int(vr_fpm or 0),
                         "squawk": squawk,
                         "rssi": rssi,
-                        "trail": list(tr),
+                        "trail": trail_pts[-48:],
                     })
 
                 if len(self._ac_memory) > 256:
