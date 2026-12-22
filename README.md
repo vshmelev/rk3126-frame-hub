@@ -4,17 +4,31 @@ Lightweight modular dashboard for **Android / Frameo digital photo frames** (10.
 
 ![Dashboard (day mode)](docs/dashboard.png)
 
+## Screenshots
+
+| Live ADS-B Radar (`South Focus`, `1280×800`) | Mobile Radar (`390×844`) |
+| :---: | :---: |
+| ![Live ADS-B Radar](docs/radar.png) | ![Mobile Radar](docs/radar-mobile.png) |
+
+| Weather (7-day, 24h curve & world cities) | Markets (synced `1d` sparklines & screeners) |
+| :---: | :---: |
+| ![Weather](docs/weather.png) | ![Markets](docs/markets.png) |
+
+| Smart Home (Home Assistant, 3-phase power & energy forecast) |
+| :---: |
+| ![Smart Home](docs/smarthome.png) |
+
 ## Dashboard Pages (Left Tab Rail)
 
-Configured via `pages[]` and `layout` in `data/config.json` (`idle_return_min`: `0` = never return, default `120` min):
+Configured via `pages[]` and `layout` in `data/config.json` (`idle_return_min`: `0` = never return, default `120` min; `layout.home_cards` toggles individual Home cards):
 
-- **`home`** — calm overview: large clock & date, compact weather, radar summary, top active/urgent tasks (with overdue/≤15 min banner), and a static bottom strip of your core market tickers (tap any card to jump to its detailed page).
-- **`radar`** — large ADS-B SVG scope (heading vectors, keyed smooth plane interpolation) plus a live aircraft table (`callsign`, distance, altitude, speed, heading, climb/descent) and daily stats (**unique aircraft today** counted by ICAO hex, **max range record** in km including aircraft beyond the scope circle, and live **FR24 feeder status** from `:8754/monitor.json`; counters reset at midnight).
-- **`weather`** — detailed current metrics (feels-like, humidity, wind, pressure, UV max, sunrise/sunset), **7-day selectable forecast**, an **hourly breakdown** with SVG temperature curve (tap any day to inspect its hours), and an optional **world weather** row for up to **3 cities** (`options.world_weather`, hidden if omitted).
+- **`home`** — calm overview: large clock & date (with optional world clocks), compact weather, radar summary, top active/urgent tasks (with overdue/≤15 min banner), optional slim **Smart Home strip** (`Water`, `Heating`, `Light`, `Sockets`, `Power`, `Today` + active alerts), and a bottom strip of your core market tickers.
+- **`radar`** — live ADS-B scope with **`360°` / `South Focus`** toggle (clean rectangular coordinate grid + axis ticks, no cropped arcs) and **`50 / 110 / 180 km`** range selector (`/api/radar?range=...`, persisted in `localStorage`). Displays real 24h antenna coverage outline (`/run/readsb/outline.json`), restart-proof flight trails (`/run/tar1090/` chunks), altitude color coding + legend, military (`MIL`) & emergency squawk (`7700`/`7600`/`7500`) alerts, nearest airport marker (e.g. `EPWR`), live message rate (`msg/s`), airline names, prettified aircraft models, **pinned route badges** (`hexdb.io` primary + `api.adsbdb.com` fallback), autopilot target altitude (`nav_altitude_mcp`), smart label anti-overlap, and persistent daily stats (`data/radar_stats.json` with max-range record holder & direction). Tap any plane or table row to open a **live aircraft detail modal** (`/api/radar/aircraft`) with cached photo thumbnail, owner/country, route cities, Mach/wind/OAT telemetry, and a direct `tar1090` link.
+- **`weather`** — detailed current metrics (feels-like, humidity, wind, pressure, UV max, sunrise/sunset), **7-day selectable forecast**, a stretched **24-hour breakdown** aligned with its SVG curve (starting from `Now` for today), and an optional **world weather** row for up to **3 cities** (`options.world_weather`, responsive 1-column on mobile).
 - **`tasks`** — full-screen task manager with filters (`Active`, `Urgent / overdue`, `Today`, `Done`), overdue/≤15 min alert banner, and one-tap `Done` / `+1 h` snooze buttons.
-- **`markets`** — **all 4 market groups simultaneously** in a `2×2` grid (`Core`, `Macro`, `Gainers`, `Losers`) with 5-day sparklines and strong-move highlights (`highlight_pct`).
-- **`smarthome`** — **Home Assistant & Appartme** smart-home control panel: summary stats, one-tap toggles for lights/switches/fans, thermostat temp & mode controls, cover open/stop/close, **water valve safety confirmation modal**, sensor & binary-sensor grid (with red smoke/leak alerts), and a built-in setup card before linking HA.
-- **`settings`** — built-in admin tab (also accessible via `/#settings` from a phone) to toggle/reorder pages, configure idle auto-return & night schedule, adjust radar range and tasks limit, link Home Assistant (URL + write-only token + entity picker), and edit world clocks, world weather cities, and market groups/tickers using live autocomplete (`/api/search/city`, `/api/search/symbol`). Saves atomically to `data/config.json` (HA credentials stay isolated in `data/ha_secrets.json`).
+- **`markets`** — **all 4 market groups simultaneously** in a `2×2` grid (`Core`, `Macro`, `Gainers`, `Losers`) with a **single synced period** (`1d` default vs previous close, `5d`, `1mo`, `3mo`, `1y`), dashed `ref_price` baselines on every sparkline (including screeners), and strong-move highlights (`highlight_pct`).
+- **`smarthome`** — **Home Assistant & Appartme** smart-home control panel with **`Overview` / `Sensors`** sub-tabs (zero scrolling on `1280×800`), one-tap toggles for lights/switches/fans, **confirmation modals** for water valve & master breakers, optional **`Away` / `Home` scenarios** (leaving kitchen/fridge sockets untouched), thermostat & AC controls (tested with `Appartme` + `AUX Cloud`), **3-phase power panel** with avg voltage, **energy tracking & monthly PLN forecast** (reads `utility_meter` `last_reset` elapsed time with fallback to 24h average power), stretched 24h power chart with Y-axis + `Log / Lin` toggle, and composite sensor cards (Climate, Security, Batteries, Printer).
+- **`settings`** — built-in admin tab (`/settings` / `/#settings`) to toggle/reorder pages, configure idle auto-return & night schedule, adjust radar range, tasks limit, market range, and electricity tariff (`tariff_pln_kwh`, `fixed_monthly_pln`), link Home Assistant (URL + write-only token + entity picker pre-selecting auto-selected entities), and edit world clocks, world weather cities, and market groups/tickers using live autocomplete (`/api/search/city`, `/api/search/symbol`). Saves atomically to `data/config.json` (HA credentials stay isolated in `data/ha_secrets.json`).
 
 The `Auto / Day / Night` toggle sits at the bottom of the left rail. Live mini-badges on the rail show overdue task count (red) and `LIVE ADS-B` status (green dot).
 
@@ -23,7 +37,7 @@ The `Auto / Day / Night` toggle sits at the bottom of the left rail. Live mini-b
 Configured via `data/config.json` (copied from `config.example.json` if absent):
 
 - **`clock`** (optional `world_clocks` inside `widgets[]`) — up to **3 world clock cities** shown inside the Home clock card with live hour offset (e.g., New York, Los Angeles, Minsk). Automatically handles DST via IANA timezone names; hidden if omitted.
-- **`radar`** — local ADS-B SVG radar with heading vectors and smooth keyed plane interpolation. Automatically detects `aircraft.json` from `dump1090`, `readsb`, or `fr24feed`, and falls back to animated demo flights until an SDR antenna is connected.
+- **`radar`** — local ADS-B SVG radar with `360°` / `South Focus` grid views, `50/110/180 km` scaling, `readsb` 24h reception outline, `tar1090` gzipped history trails, local `tar1090` aircraft DB (`reg`, model, `MIL`), airport marker (`airport-coords.json`), async route lookups (`hexdb.io` primary + `api.adsbdb.com` fallback), on-demand aircraft photo/owner modal (`api.adsbdb.com`), emergency squawk alerts, persistent daily stats (`data/radar_stats.json`), and animated demo fallback until an SDR antenna is connected.
 - **`weather`** — Open-Meteo current conditions, sunrise/sunset, precipitation probability, daily min/max range bar, humidity, wind, and 5-day forecast with `localStorage` caching and offline status.
 - **`tasks`** — touch-friendly daily tasks on the frame (`/`) plus a mobile PWA task manager (`/tasks`) with priority (`!`), optional deadlines (`due_at`: date or date+time), quick presets, delete, and clear completed. Tasks that are overdue or due within **15 minutes** are highlighted, sorted to the top, and trigger an actionable banner on the frame (`Done` / `+1 h` snooze, muted in night mode). Persisted in `data/tasks.json`; previous days' completed tasks are automatically pruned. Isolated behind `/api/tasks` so external providers (Google Tasks, Todoist) can be plugged in later.
 - **`markets`** — compact bottom strip with **multi-page rotation** (smooth fade, tap to switch) for FX, ETFs, indices, crypto, and movers via Yahoo Finance (no API key required): supports `symbols`, `screener` (`day_gainers`, `day_losers`, `most_actives`), and `trending` (`region`) pages, 5-day SVG sparklines, big-move highlights (`highlight_pct`), and server-side disk caching.
@@ -157,7 +171,7 @@ systemctl --user enable --now frame-hub.service
 - `GET /api/home/settings`, `PUT /api/home/settings` — Home Assistant URL & write-only token management
 - `POST /api/home/call` — whitelisted Home Assistant service call (`light`, `switch`, `valve`, `climate`, `cover`, `fan`, `input_boolean`)
 - `GET /api/widgets/<id>` — unified data endpoint for `radar`, `tasks`, `markets`, and `homeassistant`
-- `GET /api/radar`, `GET /api/markets`, `GET /api/health`
+- `GET /api/radar?range=<km>`, `GET /api/radar/aircraft?hex=...&reg=...&callsign=...`, `GET /api/markets`, `GET /api/health`
 - `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/<id>`, `DELETE /api/tasks/<id>`, `POST /api/tasks/clear-done`
 
 ## Smart Home (Appartme via Home Assistant)
@@ -243,5 +257,4 @@ Once detected, the radar badge flips to **`LIVE ADS-B`**, tracks daily unique ai
 ## TODO
 
 - **Local Tuya weather station (`Manta Windy MT0200B` / product ID `sp2w5cif8susdefp`):** the official cloud Tuya sharing integration only exposes a placeholder `va_temperature = -200` (`-20.0 °C`), omitting real indoor/outdoor temperature & humidity. Currently hidden from the dashboard; later install [`make-all/tuya-local`](https://github.com/make-all/tuya-local) in Home Assistant (`custom_components/tuya_local/`), obtain the device `local_key`, and add it by LAN IP (the station supports `support_local: true`).
-- **Smart Home grouping:** group Tuya/Smart Life sensors neatly on the `smarthome` tab (climate/humidity, safety alerts, batteries, printer) once sensor names are finalized.
 - **Safety automation:** optionally add a Home Assistant automation to close the Appartme water valve automatically if a leak sensor triggers.
