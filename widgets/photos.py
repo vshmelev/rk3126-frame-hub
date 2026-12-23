@@ -31,6 +31,26 @@ MAX_LIST_FILES = 200
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
 
+FOLDER_URL_RE = re.compile(r"/folders/([A-Za-z0-9_-]{6,128})")
+
+
+def _normalize_folder_id(raw: str) -> str:
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if s.lower() == "root":
+        return "root"
+    m = FOLDER_URL_RE.search(s)
+    if m:
+        return m.group(1)
+    if "://" in s or "id=" in s:
+        q = urllib.parse.urlparse(s).query if "://" in s else s.lstrip("?")
+        ids = urllib.parse.parse_qs(q).get("id") or []
+        if ids and FILE_ID_RE.match(ids[0].strip()):
+            return ids[0].strip()
+    return s if FILE_ID_RE.match(s) else ""
+
+
 def _parse_code_from_input(raw: str) -> str:
     s = (raw or "").strip()
     if not s:
@@ -291,13 +311,47 @@ class GoogleDrivePhotosService:
         with self._lock:
             if not force and self._folders_cache is not None and (now - self._folders_ts) < 300.0:
                 return list(self._folders_cache)
-        q = urllib.parse.quote("mimeType = 'application/vnd.google-apps.folder' and trashed = false", safe="")
-        d = self._api_get(f"/files?q={q}&fields=files(id,name)&pageSize=100&orderBy=name")
-        out = [
-            {"id": str(f.get("id") or ""), "name": str(f.get("name") or "Папка")}
-            for f in (d.get("files") or [])
-            if f.get("id")
-        ]
+
+        out: list[dict[str, str]] = [{"id": "root", "name": "Мой диск (корень)"}]
+        seen: set[str] = {"root"}
+
+        # Top-level folders in My Drive (avoids listing nested .git/.cache/.github folders)
+        q_root = urllib.parse.quote(
+            "'root' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+            safe="",
+        )
+        d_root = self._api_get(f"/files?q={q_root}&fields=files(id,name)&pageSize=200&orderBy=name")
+        root_items = []
+        for f in (d_root.get("files") or []):
+            fid = str(f.get("id") or "").strip()
+            name = str(f.get("name") or "Папка").strip()
+            if not fid or fid in seen or name.startswith("."):
+                continue
+            seen.add(fid)
+            root_items.append({"id": fid, "name": name})
+        root_items.sort(key=lambda x: x["name"].lower())
+        out.extend(root_items)
+
+        # Shared folders (top-level only as shared with me)
+        try:
+            q_shared = urllib.parse.quote(
+                "sharedWithMe = true and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+                safe="",
+            )
+            d_shared = self._api_get(f"/files?q={q_shared}&fields=files(id,name)&pageSize=100&orderBy=name")
+            shared_items = []
+            for f in (d_shared.get("files") or []):
+                fid = str(f.get("id") or "").strip()
+                name = str(f.get("name") or "Папка").strip()
+                if not fid or fid in seen or name.startswith("."):
+                    continue
+                seen.add(fid)
+                shared_items.append({"id": fid, "name": f"{name} (общая)"})
+            shared_items.sort(key=lambda x: x["name"].lower())
+            out.extend(shared_items)
+        except Exception:
+            pass
+
         with self._lock:
             self._folders_cache = out
             self._folders_ts = now
@@ -310,10 +364,10 @@ class GoogleDrivePhotosService:
         shuffle: bool = True,
         force: bool = False,
     ) -> dict[str, Any]:
-        fid = (folder_id or "").strip()
+        fid = _normalize_folder_id(folder_id)
         if not self.is_configured():
             return {"configured": False, "folder_id": fid, "items": [], "error": None}
-        if not fid or not FILE_ID_RE.match(fid):
+        if not fid:
             return {"configured": True, "folder_id": "", "items": [], "error": "Выберите папку Google Drive в Настройках"}
 
         now = time.time()

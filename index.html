@@ -5274,9 +5274,15 @@
                 <select class="s-select" id="s-gd-folder" style="flex:1;">
                   <option value="">— Выберите папку —</option>
                   ${gdriveFolders.map((f) => `<option value="${esc(f.id)}"${photosW.options.folder_id === f.id ? " selected" : ""}>${esc(f.name)}</option>`).join("")}
+                  ${photosW.options.folder_id && !gdriveFolders.some((f) => f.id === photosW.options.folder_id) ? `<option value="${esc(photosW.options.folder_id)}" selected>Свой ID: ${esc(photosW.options.folder_id)}</option>` : ""}
                 </select>
               </label>
               <button type="button" class="s-btn" id="s-gd-reload-folders">Обновить папки</button>
+            </div>
+            <div class="s-row">
+              <label class="s-label" style="display:flex;align-items:center;gap:8px;flex:1;min-width:240px;">Или ссылка / ID подпапки
+                <input class="s-input" id="s-gd-folder-custom" type="text" style="flex:1;min-width:200px;" placeholder="https://drive.google.com/drive/folders/... или root" value="${esc(photosW.options.folder_id || "")}" />
+              </label>
             </div>
           ` : ""}
         </div>
@@ -5576,9 +5582,27 @@
         } catch (err) { gdriveMsg = err.message; }
         renderSettings();
       });
+      const parseDriveFolderId = (raw) => {
+        const s = (raw || "").trim();
+        if (!s) return "";
+        if (s.toLowerCase() === "root") return "root";
+        const m = s.match(/\/folders\/([A-Za-z0-9_-]{6,128})/);
+        if (m) return m[1];
+        const qm = s.match(/[?&]id=([A-Za-z0-9_-]{6,128})/);
+        if (qm) return qm[1];
+        return /^[A-Za-z0-9_-]{6,128}$/.test(s) ? s : s;
+      };
       const gdFolder = $("s-gd-folder");
+      const gdFolderCustom = $("s-gd-folder-custom");
       if (gdFolder) gdFolder.addEventListener("change", (e) => {
         photosW.options.folder_id = e.target.value || "";
+        if (gdFolderCustom) gdFolderCustom.value = photosW.options.folder_id;
+        markDirty();
+      });
+      if (gdFolderCustom) gdFolderCustom.addEventListener("input", (e) => {
+        const parsed = parseDriveFolderId(e.target.value);
+        photosW.options.folder_id = parsed;
+        if (gdFolder && [...gdFolder.options].some((o) => o.value === parsed)) gdFolder.value = parsed;
         markDirty();
       });
       const gdReload = $("s-gd-reload-folders");
