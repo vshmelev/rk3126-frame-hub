@@ -66,6 +66,7 @@ GOOGLE_DRIVE_SECRETS_FILE = DATA_DIR / "google_drive_secrets.json"
 PHOTOS_CACHE_DIR = DATA_DIR / "photos_cache"
 RADAR_STATS_FILE = DATA_DIR / "radar_stats.json"
 RADAR_BASEMAP_FILE = DATA_DIR / "radar_basemap_cache.json"
+RADAR_TILES_DIR = DATA_DIR / "radar_tiles_cache"
 
 HOST = os.environ.get("FRAME_HUB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("FRAME_HUB_PORT", "8081"))
@@ -497,7 +498,7 @@ LOCATION_SERVICE = LocationService(LOCATION_CACHE_FILE)
 TASKS_STORE = LocalTasksStore(TASKS_FILE, LOCATION_SERVICE)
 GOOGLE_TASKS_SERVICE = GoogleTasksService(GOOGLE_TASKS_SECRETS_FILE, GOOGLE_TASKS_CACHE_FILE, LOCATION_SERVICE)
 RADAR_SERVICE = RadarService(LOCATION_SERVICE, stats_file=RADAR_STATS_FILE)
-RADAR_BASEMAP_SERVICE = RadarBasemapService(LOCATION_SERVICE, RADAR_BASEMAP_FILE)
+RADAR_BASEMAP_SERVICE = RadarBasemapService(LOCATION_SERVICE, RADAR_BASEMAP_FILE, tiles_dir=RADAR_TILES_DIR)
 MARKETS_SERVICE = MarketsService(MARKETS_CACHE_FILE)
 HA_SERVICE = HomeAssistantService(HA_SECRETS_FILE)
 PHOTOS_SERVICE = GoogleDrivePhotosService(
@@ -678,6 +679,37 @@ class HubHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, RADAR_BASEMAP_SERVICE.get_svg_layer(range_km, force=force))
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": str(exc), "borders": [], "rivers": [], "coastline": [], "cities": []})
+            return
+
+        if path == "/api/radar/tiles":
+            cfg = load_hub_config()
+            range_km = get_radar_range_km(cfg)
+            raw_r = (qs.get("range") or [""])[0].strip()
+            if raw_r:
+                try:
+                    range_km = max(20.0, min(250.0, float(raw_r)))
+                except ValueError:
+                    pass
+            self._send_json(HTTPStatus.OK, RADAR_BASEMAP_SERVICE.get_tile_layout(range_km))
+            return
+
+        if path.startswith("/api/radar/tile/") and path.endswith(".png"):
+            parts = path[len("/api/radar/tile/") : -4].split("/")
+            if len(parts) == 4:
+                layer = parts[0]
+                try:
+                    z, y, x = int(parts[1]), int(parts[2]), int(parts[3])
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid tile coordinates"})
+                    return
+                res_tile = RADAR_BASEMAP_SERVICE.get_tile_bytes(layer, z, y, x)
+                if res_tile is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Tile not found"})
+                    return
+                data, ct = res_tile
+                self._send_bytes(HTTPStatus.OK, data, ct, cache_control="public, max-age=604800")
+                return
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid tile path"})
             return
 
         if path == "/api/markets":

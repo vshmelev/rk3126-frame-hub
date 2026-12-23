@@ -24,6 +24,11 @@ BORDERS_URL = f"{NE_BASE}/ne_10m_admin_0_boundary_lines_land.geojson"
 RIVERS_URL = f"{NE_BASE}/ne_10m_rivers_lake_centerlines.geojson"
 COASTLINE_URL = f"{NE_BASE}/ne_50m_coastline.geojson"
 PLACES_URL = f"{NE_BASE}/ne_10m_populated_places_simple.geojson"
+TILE_URLS = {
+    "base": "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    "ref": "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+}
+MAX_TILE_BYTES = 512 * 1024
 
 CACHE_RADIUS_KM = 260.0
 SIMPLIFY_KM = 0.8
@@ -134,9 +139,11 @@ def _fetch_json(url: str, timeout: float = 25.0) -> dict[str, Any]:
 
 
 class RadarBasemapService:
-    def __init__(self, location_service: LocationService, cache_file: Path) -> None:
+    def __init__(self, location_service: LocationService, cache_file: Path, tiles_dir: Path | None = None) -> None:
         self.location_service = location_service
         self.cache_file = cache_file
+        self.tiles_dir = tiles_dir or (cache_file.parent / "radar_tiles_cache")
+        self.tiles_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._data: dict[str, Any] | None = None
         self._load_cache()
@@ -268,3 +275,101 @@ class RadarBasemapService:
             "coastline": coastline,
             "cities": cities_out,
         }
+
+    # ---------------- RASTER TILES (Esri World Dark Gray, cached) ----------------
+    def get_tile_layout(self, range_km: float = 110.0) -> dict[str, Any]:
+        loc = self.location_service.get_config()
+        lat = loc.get("lat")
+        lon = loc.get("lon")
+        if lat is None or lon is None:
+            return {"ok": False, "error": "Location not configured", "tiles": []}
+        lat_f = max(-80.0, min(80.0, float(lat)))
+        lon_f = float(lon)
+        r_km = max(20.0, min(250.0, float(range_km or 110.0)))
+
+        if r_km <= 65.0:
+            z = 9
+        elif r_km <= 135.0:
+            z = 8
+        else:
+            z = 7
+
+        n = 1 << z
+        fx = (lon_f + 180.0) / 360.0 * n
+        lat_rad = math.radians(lat_f)
+        fy = (1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n
+
+        km_per_tile = 40075.016686 * math.cos(lat_rad) / n
+        tile_svg = (km_per_tile / r_km) * RADAR_RADIUS
+        if tile_svg <= 10.0:
+            return {"ok": False, "error": "Invalid tile scale", "tiles": []}
+
+        # Cover full 400x400 SVG canvas (with slight margin for South view edges)
+        half_tiles = min(3, int(math.ceil(210.0 / tile_svg)) + 1)
+        ix0 = int(math.floor(fx))
+        iy0 = int(math.floor(fy))
+        tiles: list[dict[str, Any]] = []
+        for ty in range(iy0 - half_tiles, iy0 + half_tiles + 1):
+            if ty < 0 or ty >= n:
+                continue
+            y_pos = RADAR_CENTER + (ty - fy) * tile_svg
+            if y_pos + tile_svg < -4.0 or y_pos > 404.0:
+                continue
+            for tx in range(ix0 - half_tiles, ix0 + half_tiles + 1):
+                x_pos = RADAR_CENTER + (tx - fx) * tile_svg
+                if x_pos + tile_svg < -4.0 or x_pos > 404.0:
+                    continue
+                tx_wrap = tx % n
+                tiles.append({
+                    "base": f"/api/radar/tile/base/{z}/{ty}/{tx_wrap}.png",
+                    "ref": f"/api/radar/tile/ref/{z}/{ty}/{tx_wrap}.png",
+                    "x": round(x_pos, 2),
+                    "y": round(y_pos, 2),
+                    # Tiny overlap prevents hairline seams on Mali-400/WebView scaling
+                    "size": round(tile_svg + 0.8, 2),
+                })
+
+        return {
+            "ok": True,
+            "range_km": r_km,
+            "z": z,
+            "attribution": "Esri, HERE, Garmin, © OpenStreetMap",
+            "tiles": tiles,
+        }
+
+    def get_tile_bytes(self, layer: str, z: int, y: int, x: int) -> tuple[bytes, str] | None:
+        if layer not in TILE_URLS:
+            return None
+        if not (6 <= z <= 11):
+            return None
+        n = 1 << z
+        if not (0 <= y < n and 0 <= x < n):
+            return None
+
+        cache_path = self.tiles_dir / f"{layer}_{z}_{y}_{x}.png"
+        if cache_path.is_file():
+            try:
+                return cache_path.read_bytes(), "image/png"
+            except OSError:
+                pass
+
+        url = TILE_URLS[layer].format(z=z, y=y, x=x)
+        req = urllib.request.Request(url, headers={"User-Agent": "rk3126-frame-hub/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=10.0) as resp:
+                ct = str(resp.headers.get("Content-Type") or "image/png").split(";", 1)[0].strip()
+                if not ct.startswith("image/"):
+                    return None
+                data = resp.read(MAX_TILE_BYTES + 1)
+                if not data or len(data) > MAX_TILE_BYTES:
+                    return None
+        except Exception:
+            return None
+
+        try:
+            tmp = self.tiles_dir / f"{layer}_{z}_{y}_{x}.{threading.get_ident()}.tmp"
+            tmp.write_bytes(data)
+            os.replace(tmp, cache_path)
+        except OSError:
+            pass
+        return data, ct

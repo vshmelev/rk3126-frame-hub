@@ -2268,8 +2268,10 @@
                 <button class="sh-scale-btn active" type="button" data-rf-range="110">110 км</button>
                 <button class="sh-scale-btn" type="button" data-rf-range="180">180 км</button>
               </div>
-              <div class="sh-scale-toggle" role="group" aria-label="Слой карты">
-                <button class="sh-scale-btn" type="button" id="rf-map-toggle" aria-pressed="true">Карта</button>
+              <div class="sh-scale-toggle" id="rf-map-toggle" role="group" aria-label="Слой карты">
+                <button class="sh-scale-btn" type="button" data-rf-map="off">Нет</button>
+                <button class="sh-scale-btn active" type="button" data-rf-map="vector">Вектор</button>
+                <button class="sh-scale-btn" type="button" data-rf-map="tiles">Карта</button>
               </div>
             </div>
             <div class="radar-stage">
@@ -2329,6 +2331,7 @@
                       <line x1="360" y1="196" x2="360" y2="204" />
                     </g>
                   </g>
+                  <g id="rf-tile-layer" clip-path="url(#rf-map-clip-full)" style="display:none;pointer-events:none;" opacity="0.62"></g>
                   <g id="rf-map-layer" clip-path="url(#rf-map-clip-full)" style="display:none;pointer-events:none;"></g>
                   <text id="rf-r1" x="205" y="156" fill="var(--text-muted)" font-size="11">30 км</text>
                   <text id="rf-r2" x="205" y="108" fill="var(--text-muted)" font-size="11">60 км</text>
@@ -3388,10 +3391,29 @@
         return [50, 110, 180].includes(v) ? v : 110;
       } catch (_) { return 110; }
     })();
-    let radarShowMap = (() => {
-      try { return localStorage.getItem(RADAR_MAP_KEY) !== "0"; } catch (_) { return true; }
+    let radarMapMode = (() => {
+      try {
+        const v = localStorage.getItem(RADAR_MAP_KEY);
+        if (v === "off" || v === "0") return "off";
+        if (v === "tiles") return "tiles";
+        return "vector";
+      } catch (_) { return "vector"; }
     })();
     const radarMapCache = {};
+    const radarTileCache = {};
+
+    function renderRadarTileLayer(d) {
+      const layer = $("rf-tile-layer");
+      if (!layer || !d || !d.ok) return;
+      const parts = [];
+      (d.tiles || []).forEach((t) => {
+        parts.push(`<image href="${t.base}" x="${t.x}" y="${t.y}" width="${t.size}" height="${t.size}" preserveAspectRatio="none" />`);
+      });
+      (d.tiles || []).forEach((t) => {
+        parts.push(`<image href="${t.ref}" x="${t.x}" y="${t.y}" width="${t.size}" height="${t.size}" preserveAspectRatio="none" opacity="0.72" />`);
+      });
+      layer.innerHTML = parts.join("");
+    }
 
     function renderRadarMapLayer(d) {
       const layer = $("rf-map-layer");
@@ -3425,28 +3447,45 @@
     }
 
     async function ensureRadarMap() {
-      const layer = $("rf-map-layer");
-      if (!layer) return;
-      layer.setAttribute("clip-path", radarViewMode === "south" ? "url(#rf-map-clip-south)" : "url(#rf-map-clip-full)");
-      if (!radarShowMap) {
-        layer.style.display = "none";
-        return;
-      }
-      layer.style.display = "";
+      const vecLayer = $("rf-map-layer");
+      const tileLayer = $("rf-tile-layer");
+      const clipVal = radarViewMode === "south" ? "url(#rf-map-clip-south)" : "url(#rf-map-clip-full)";
+      if (vecLayer) vecLayer.setAttribute("clip-path", clipVal);
+      if (tileLayer) tileLayer.setAttribute("clip-path", clipVal);
+      if (vecLayer) vecLayer.style.display = radarMapMode === "vector" ? "" : "none";
+      if (tileLayer) tileLayer.style.display = radarMapMode === "tiles" ? "" : "none";
+      if (radarMapMode === "off") return;
+
       const key = String(radarRangeKm);
-      if (radarMapCache[key]) {
-        renderRadarMapLayer(radarMapCache[key]);
-        return;
-      }
-      try {
-        const res = await fetch(`/api/radar/basemap?range=${encodeURIComponent(key)}`, { cache: "no-store" });
-        if (!res.ok) return;
-        const d = await res.json();
-        if (d && d.ok) {
-          radarMapCache[key] = d;
-          if (String(radarRangeKm) === key && radarShowMap) renderRadarMapLayer(d);
+      if (radarMapMode === "vector") {
+        if (radarMapCache[key]) {
+          renderRadarMapLayer(radarMapCache[key]);
+          return;
         }
-      } catch (_) {}
+        try {
+          const res = await fetch(`/api/radar/basemap?range=${encodeURIComponent(key)}`, { cache: "no-store" });
+          if (!res.ok) return;
+          const d = await res.json();
+          if (d && d.ok) {
+            radarMapCache[key] = d;
+            if (String(radarRangeKm) === key && radarMapMode === "vector") renderRadarMapLayer(d);
+          }
+        } catch (_) {}
+      } else if (radarMapMode === "tiles") {
+        if (radarTileCache[key]) {
+          renderRadarTileLayer(radarTileCache[key]);
+          return;
+        }
+        try {
+          const res = await fetch(`/api/radar/tiles?range=${encodeURIComponent(key)}`, { cache: "no-store" });
+          if (!res.ok) return;
+          const d = await res.json();
+          if (d && d.ok) {
+            radarTileCache[key] = d;
+            if (String(radarRangeKm) === key && radarMapMode === "tiles") renderRadarTileLayer(d);
+          }
+        } catch (_) {}
+      }
     }
 
     function applyRadarViewControls() {
@@ -3455,7 +3494,6 @@
       const gFull = $("rf-grid-full");
       const gSouth = $("rf-grid-south");
       const outEl = $("rf-outline");
-      const mapBtn = $("rf-map-toggle");
       const r1 = $("rf-r1"), r2 = $("rf-r2"), r3 = $("rf-r3");
       const isSouth = radarViewMode === "south";
       if (box) box.classList.toggle("south", isSouth);
@@ -3463,10 +3501,6 @@
       if (gFull) gFull.style.display = isSouth ? "none" : "";
       if (gSouth) gSouth.style.display = isSouth ? "" : "none";
       if (outEl) outEl.removeAttribute("clip-path");
-      if (mapBtn) {
-        mapBtn.classList.toggle("active", radarShowMap);
-        mapBtn.setAttribute("aria-pressed", radarShowMap ? "true" : "false");
-      }
       if (r1 && r2 && r3) {
         r1.setAttribute("x", isSouth ? "209" : "205");
         r2.setAttribute("x", isSouth ? "209" : "205");
@@ -3481,14 +3515,20 @@
       document.querySelectorAll("[data-rf-range]").forEach((b) => {
         b.classList.toggle("active", Number(b.getAttribute("data-rf-range")) === radarRangeKm);
       });
+      document.querySelectorAll("[data-rf-map]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-rf-map") === radarMapMode);
+      });
       ensureRadarMap();
     }
 
-    const rfMapBtn = $("rf-map-toggle");
-    if (rfMapBtn) rfMapBtn.addEventListener("click", () => {
-      radarShowMap = !radarShowMap;
-      try { localStorage.setItem(RADAR_MAP_KEY, radarShowMap ? "1" : "0"); } catch (_) {}
-      applyRadarViewControls();
+    document.querySelectorAll("[data-rf-map]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const m = btn.getAttribute("data-rf-map");
+        if (!["off", "vector", "tiles"].includes(m)) return;
+        radarMapMode = m;
+        try { localStorage.setItem(RADAR_MAP_KEY, m); } catch (_) {}
+        applyRadarViewControls();
+      });
     });
 
     document.querySelectorAll("[data-rf-view]").forEach((btn) => {
