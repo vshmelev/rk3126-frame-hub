@@ -394,16 +394,31 @@ class GoogleTasksService:
 
     def _fetch_all(self, tasklist_id: str) -> list[dict[str, Any]]:
         lid = urllib.parse.quote(tasklist_id or "@default", safe="@")
-        # Include today's completed tasks (completedMin = local start of today in UTC)
-        today_start = self._now().replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
-        comp_min = urllib.parse.quote(today_start.strftime("%Y-%m-%dT%H:%M:%SZ"), safe="")
-        d = self._api_request(
-            "GET",
-            f"/lists/{lid}/tasks?showCompleted=true&showHidden=true&maxResults=100&completedMin={comp_min}",
-        )
-        # Google returns incomplete tasks + completed tasks since comp_min
-        raw_items = d.get("items") or []
-        tasks = [self._convert_task(it) for it in raw_items if isinstance(it, dict) and not it.get("deleted")]
+        today = self._today()
+        # NOTE: Google Tasks API v1's completedMin excludes incomplete tasks on some accounts,
+        # so fetch without completedMin and filter old completed items locally (matching LocalTasksStore).
+        raw_items: list[dict[str, Any]] = []
+        page_token: str | None = None
+        for _ in range(5):
+            qs = "showCompleted=true&showHidden=true&maxResults=100"
+            if page_token:
+                qs += f"&pageToken={urllib.parse.quote(page_token, safe='')}"
+            d = self._api_request("GET", f"/lists/{lid}/tasks?{qs}")
+            raw_items.extend(d.get("items") or [])
+            page_token = d.get("nextPageToken")
+            if not page_token:
+                break
+        tasks: list[dict[str, Any]] = []
+        for it in raw_items:
+            if not isinstance(it, dict) or it.get("deleted") or it.get("hidden"):
+                continue
+            title = str(it.get("title") or "").strip()
+            if not title:
+                continue
+            t = self._convert_task(it)
+            if t["done"] and t["done_date"] and t["done_date"] < today:
+                continue
+            tasks.append(t)
         return tasks
 
     def list_tasks(self, tasklist_id: str = "@default", *, refresh_sec: float = 60.0, force: bool = False) -> dict[str, Any]:
