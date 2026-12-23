@@ -27,13 +27,15 @@ TASKS_API_BASE = "https://tasks.googleapis.com/tasks/v1"
 SCOPE = "https://www.googleapis.com/auth/tasks"
 DEFAULT_REDIRECT_URI = "http://localhost"
 
-TIME_TAG_RE = re.compile(r"\[time:(\d{2}:\d{2})\]")
+TIME_TAG_RE = re.compile(r"\[(?:time:)?([01]?\d|2[0-3]):([0-5]\d)\]")
 PRIO_TAG = "[!]"
 
 
 def _extract_time_tag(notes: str) -> str | None:
     m = TIME_TAG_RE.search(notes or "")
-    return m.group(1) if m else None
+    if not m:
+        return None
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
 
 
 def _has_prio_tag(notes: str) -> bool:
