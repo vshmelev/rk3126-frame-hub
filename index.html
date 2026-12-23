@@ -652,6 +652,11 @@
     body[data-theme="night"] .radar-box.south { background: rgba(10, 9, 8, 0.55); }
     .radar-disk-bg { display: none; }
     .radar-svg { position: relative; z-index: 1; width: 100%; height: 100%; display: block; }
+    #rf-tile-layer {
+      opacity: 0.42;
+      mix-blend-mode: screen;
+    }
+    body[data-theme="night"] #rf-tile-layer { opacity: 0.28; }
     body[data-theme="night"] #rf-bg-circle { opacity: 0.45; }
     @keyframes pulseRing { 0% { transform: scale(0.75); opacity: 0.8; } 100% { transform: scale(2.15); opacity: 0; } }
     .plane-node { transition: transform 2.05s linear; will-change: transform; }
@@ -2284,7 +2289,7 @@
                       <stop offset="100%" stop-color="rgba(108,180,255,0)" />
                     </radialGradient>
                     <clipPath id="rf-map-clip-full"><circle cx="200" cy="200" r="176" /></clipPath>
-                    <clipPath id="rf-map-clip-south"><rect x="0" y="92" width="400" height="308" /></clipPath>
+                    <clipPath id="rf-map-clip-south"><rect x="-120" y="-120" width="640" height="640" /></clipPath>
                   </defs>
                   <g id="rf-grid-full">
                     <circle id="rf-bg-circle" cx="200" cy="200" r="176" fill="url(#rf-rad-bg)" />
@@ -2331,7 +2336,7 @@
                       <line x1="360" y1="196" x2="360" y2="204" />
                     </g>
                   </g>
-                  <g id="rf-tile-layer" clip-path="url(#rf-map-clip-full)" style="display:none;pointer-events:none;" opacity="0.62"></g>
+                  <g id="rf-tile-layer" clip-path="url(#rf-map-clip-full)" style="display:none;pointer-events:none;"></g>
                   <g id="rf-map-layer" clip-path="url(#rf-map-clip-full)" style="display:none;pointer-events:none;"></g>
                   <text id="rf-r1" x="205" y="156" fill="var(--text-muted)" font-size="11">30 км</text>
                   <text id="rf-r2" x="205" y="108" fill="var(--text-muted)" font-size="11">60 км</text>
@@ -3410,7 +3415,7 @@
         parts.push(`<image href="${t.base}" x="${t.x}" y="${t.y}" width="${t.size}" height="${t.size}" preserveAspectRatio="none" />`);
       });
       (d.tiles || []).forEach((t) => {
-        parts.push(`<image href="${t.ref}" x="${t.x}" y="${t.y}" width="${t.size}" height="${t.size}" preserveAspectRatio="none" opacity="0.72" />`);
+        parts.push(`<image href="${t.ref}" x="${t.x}" y="${t.y}" width="${t.size}" height="${t.size}" preserveAspectRatio="none" opacity="0.82" />`);
       });
       layer.innerHTML = parts.join("");
     }

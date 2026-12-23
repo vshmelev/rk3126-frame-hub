@@ -304,8 +304,8 @@ class RadarBasemapService:
         if tile_svg <= 10.0:
             return {"ok": False, "error": "Invalid tile scale", "tiles": []}
 
-        # Cover full 400x400 SVG canvas (with slight margin for South view edges)
-        half_tiles = min(3, int(math.ceil(210.0 / tile_svg)) + 1)
+        # Cover full 400x400 SVG canvas plus generous margin so full-bleed South view never shows hard edges
+        half_tiles = min(3, int(math.ceil(280.0 / tile_svg)) + 1)
         ix0 = int(math.floor(fx))
         iy0 = int(math.floor(fy))
         tiles: list[dict[str, Any]] = []
@@ -313,11 +313,11 @@ class RadarBasemapService:
             if ty < 0 or ty >= n:
                 continue
             y_pos = RADAR_CENTER + (ty - fy) * tile_svg
-            if y_pos + tile_svg < -4.0 or y_pos > 404.0:
+            if y_pos + tile_svg < -120.0 or y_pos > 520.0:
                 continue
             for tx in range(ix0 - half_tiles, ix0 + half_tiles + 1):
                 x_pos = RADAR_CENTER + (tx - fx) * tile_svg
-                if x_pos + tile_svg < -4.0 or x_pos > 404.0:
+                if x_pos + tile_svg < -120.0 or x_pos > 520.0:
                     continue
                 tx_wrap = tx % n
                 tiles.append({
