@@ -11,6 +11,7 @@ Serves:
   - /api/tasks           GET, POST
   - /api/tasks/<id>      PATCH, DELETE
   - /api/tasks/clear-done POST
+  - /api/tasks/google/*  GET/PUT/POST (OAuth2 setup, tasklist picker, disconnect)
   - /api/radar           GET (live dump1090/readsb or animated demo fallback)
   - /api/radar/aircraft  GET (on-demand aircraft photo/owner/route via adsbdb)
   - /api/markets         GET (FX, ETFs, indices, crypto via Yahoo Finance)
@@ -40,6 +41,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
+from widgets.google_tasks import GoogleTasksService
 from widgets.homeassistant import ENTITY_ID_RE, HomeAssistantService
 from widgets.location import LocationService
 from widgets.markets import MarketsService
@@ -55,6 +57,8 @@ TASKS_FILE = DATA_DIR / "tasks.json"
 LOCATION_CACHE_FILE = DATA_DIR / "location_cache.json"
 MARKETS_CACHE_FILE = DATA_DIR / "markets_cache.json"
 HA_SECRETS_FILE = DATA_DIR / "ha_secrets.json"
+GOOGLE_TASKS_SECRETS_FILE = DATA_DIR / "google_tasks_secrets.json"
+GOOGLE_TASKS_CACHE_FILE = DATA_DIR / "google_tasks_cache.json"
 RADAR_STATS_FILE = DATA_DIR / "radar_stats.json"
 
 HOST = os.environ.get("FRAME_HUB_HOST", "0.0.0.0")
@@ -252,12 +256,17 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
             })
 
         elif wtype == "tasks":
+            prov = str(opts.get("provider") or "local").strip().lower()
+            if prov not in ("local", "google"):
+                prov = "local"
             widgets.append({
                 "id": wid,
                 "type": "tasks",
                 "enabled": enabled,
                 "options": {
-                    "provider": str(opts.get("provider") or "local"),
+                    "provider": prov,
+                    "google_tasklist_id": str(opts.get("google_tasklist_id") or "@default").strip() or "@default",
+                    "refresh_sec": _clamp_int(opts.get("refresh_sec", 60), 15, 600, 60),
                     "refresh_ms": _clamp_int(opts.get("refresh_ms", 4000), 2000, 30000, 4000),
                     "home_limit": _clamp_int(opts.get("home_limit", 4), 1, 10, 4),
                 },
@@ -466,10 +475,34 @@ def get_radar_range_km(cfg: dict[str, Any], widget: dict[str, Any] | None = None
 
 LOCATION_SERVICE = LocationService(LOCATION_CACHE_FILE)
 TASKS_STORE = LocalTasksStore(TASKS_FILE, LOCATION_SERVICE)
+GOOGLE_TASKS_SERVICE = GoogleTasksService(GOOGLE_TASKS_SECRETS_FILE, GOOGLE_TASKS_CACHE_FILE, LOCATION_SERVICE)
 RADAR_SERVICE = RadarService(LOCATION_SERVICE, stats_file=RADAR_STATS_FILE)
 MARKETS_SERVICE = MarketsService(MARKETS_CACHE_FILE)
 HA_SERVICE = HomeAssistantService(HA_SECRETS_FILE)
 SYSTEM_SERVICE = SystemService()
+
+
+def get_tasks_opts(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    c = cfg or load_hub_config()
+    w = find_widget(c, widget_type="tasks")
+    opts = (w or {}).get("options") or {}
+    prov = str(opts.get("provider") or "local").strip().lower()
+    return {
+        "provider": "google" if prov == "google" else "local",
+        "tasklist_id": str(opts.get("google_tasklist_id") or "@default").strip() or "@default",
+        "refresh_sec": float(opts.get("refresh_sec", 60) or 60),
+    }
+
+
+def list_active_tasks(cfg: dict[str, Any] | None = None, *, force: bool = False) -> dict[str, Any]:
+    topt = get_tasks_opts(cfg)
+    if topt["provider"] == "google":
+        return GOOGLE_TASKS_SERVICE.list_tasks(
+            tasklist_id=topt["tasklist_id"],
+            refresh_sec=topt["refresh_sec"],
+            force=force,
+        )
+    return TASKS_STORE.list_tasks()
 
 STATIC_FILES: dict[str, tuple[str, str]] = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -568,8 +601,22 @@ class HubHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc), "results": []})
             return
 
+        if path == "/api/tasks/google/status":
+            self._send_json(HTTPStatus.OK, GOOGLE_TASKS_SERVICE.get_public_status())
+            return
+
+        if path == "/api/tasks/google/lists":
+            try:
+                force = (qs.get("refresh") or [""])[0] in ("1", "true")
+                lists = GOOGLE_TASKS_SERVICE.list_tasklists(force=force)
+                self._send_json(HTTPStatus.OK, {"lists": lists})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc), "lists": []})
+            return
+
         if path == "/api/tasks":
-            self._send_json(HTTPStatus.OK, TASKS_STORE.list_tasks())
+            force = (qs.get("refresh") or [""])[0] in ("1", "true")
+            self._send_json(HTTPStatus.OK, list_active_tasks(force=force))
             return
 
         if path == "/api/radar":
@@ -629,7 +676,7 @@ class HubHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, RADAR_SERVICE.get_snapshot(get_radar_range_km(cfg, w)))
                 return
             if wtype == "tasks":
-                self._send_json(HTTPStatus.OK, TASKS_STORE.list_tasks())
+                self._send_json(HTTPStatus.OK, list_active_tasks(cfg))
                 return
             if wtype == "markets":
                 self._send_json(HTTPStatus.OK, self._build_markets_response(w))
@@ -643,7 +690,7 @@ class HubHandler(BaseHTTPRequestHandler):
         if path == "/api/health":
             cfg = load_hub_config()
             radar = RADAR_SERVICE.get_snapshot(get_radar_range_km(cfg))
-            tasks = TASKS_STORE.list_tasks()["tasks"]
+            tasks = list_active_tasks(cfg)["tasks"]
             loc = LOCATION_SERVICE.get_config()
             enabled_widgets = [w.get("id") for w in cfg.get("widgets", []) if w.get("enabled", True)]
             self._send_json(HTTPStatus.OK, {
@@ -698,29 +745,81 @@ class HubHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid request: {exc}"})
             return
 
-        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
-
-    def do_POST(self) -> None:
-        path = urlparse(self.path).path
-
-        if path == "/api/tasks":
+        if path == "/api/tasks/google/credentials":
             try:
                 body = self._read_json_body()
-                task = TASKS_STORE.create_task(
-                    str(body.get("text", "")),
-                    priority=bool(body.get("priority", False)),
-                    due_at=body.get("due_at"),
+                st = GOOGLE_TASKS_SERVICE.save_credentials(
+                    client_id=str(body.get("client_id", "")),
+                    client_secret=str(body.get("client_secret", "")),
+                    redirect_uri=body.get("redirect_uri"),
                 )
-                self._send_json(HTTPStatus.CREATED, {"task": task})
+                self._send_json(HTTPStatus.OK, st)
             except ValueError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid request: {exc}"})
             return
 
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+    def do_POST(self) -> None:
+        path = urlparse(self.path).path
+
+        if path == "/api/tasks/google/exchange":
+            try:
+                body = self._read_json_body()
+                res = GOOGLE_TASKS_SERVICE.exchange_code(str(body.get("code", "")))
+                self._send_json(HTTPStatus.OK, res)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+
+        if path == "/api/tasks/google/disconnect":
+            try:
+                body = self._read_json_body()
+                st = GOOGLE_TASKS_SERVICE.disconnect(remove_client=bool(body.get("remove_client", False)))
+                self._send_json(HTTPStatus.OK, st)
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if path == "/api/tasks":
+            try:
+                body = self._read_json_body()
+                topt = get_tasks_opts()
+                if topt["provider"] == "google":
+                    task = GOOGLE_TASKS_SERVICE.create_task(
+                        str(body.get("text", "")),
+                        priority=bool(body.get("priority", False)),
+                        due_at=body.get("due_at"),
+                        tasklist_id=topt["tasklist_id"],
+                    )
+                else:
+                    task = TASKS_STORE.create_task(
+                        str(body.get("text", "")),
+                        priority=bool(body.get("priority", False)),
+                        due_at=body.get("due_at"),
+                    )
+                self._send_json(HTTPStatus.CREATED, {"task": task})
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": f"Invalid request: {exc}"})
+            return
+
         if path == "/api/tasks/clear-done":
-            removed = TASKS_STORE.clear_done()
-            self._send_json(HTTPStatus.OK, {"removed": removed})
+            try:
+                topt = get_tasks_opts()
+                removed = (
+                    GOOGLE_TASKS_SERVICE.clear_done(topt["tasklist_id"])
+                    if topt["provider"] == "google"
+                    else TASKS_STORE.clear_done()
+                )
+                self._send_json(HTTPStatus.OK, {"removed": removed})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
             return
 
         if path == "/api/home/call":
@@ -748,11 +847,16 @@ class HubHandler(BaseHTTPRequestHandler):
 
     def do_PATCH(self) -> None:
         path = urlparse(self.path).path
-        if path.startswith("/api/tasks/"):
+        if path.startswith("/api/tasks/") and not path.startswith("/api/tasks/google/"):
             task_id = path.split("/api/tasks/", 1)[1].strip("/")
             try:
                 body = self._read_json_body()
-                updated = TASKS_STORE.update_task(task_id, body)
+                topt = get_tasks_opts()
+                updated = (
+                    GOOGLE_TASKS_SERVICE.update_task(task_id, body, tasklist_id=topt["tasklist_id"])
+                    if topt["provider"] == "google"
+                    else TASKS_STORE.update_task(task_id, body)
+                )
                 if updated is None:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Task not found"})
                     return
@@ -760,20 +864,28 @@ class HubHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             except Exception as exc:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid request: {exc}"})
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": f"Invalid request: {exc}"})
             return
 
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
     def do_DELETE(self) -> None:
         path = urlparse(self.path).path
-        if path.startswith("/api/tasks/"):
+        if path.startswith("/api/tasks/") and not path.startswith("/api/tasks/google/"):
             task_id = path.split("/api/tasks/", 1)[1].strip("/")
-            deleted = TASKS_STORE.delete_task(task_id)
-            if not deleted:
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Task not found"})
-                return
-            self._send_json(HTTPStatus.OK, {"deleted": task_id})
+            try:
+                topt = get_tasks_opts()
+                deleted = (
+                    GOOGLE_TASKS_SERVICE.delete_task(task_id, tasklist_id=topt["tasklist_id"])
+                    if topt["provider"] == "google"
+                    else TASKS_STORE.delete_task(task_id)
+                )
+                if not deleted:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Task not found"})
+                    return
+                self._send_json(HTTPStatus.OK, {"deleted": task_id})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
             return
 
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})

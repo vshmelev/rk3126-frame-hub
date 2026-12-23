@@ -3735,6 +3735,12 @@
       renderTaskRows($("ht-list"), open.slice(0, homeLimit), false);
 
       // Full tasks page
+      const tpUrl = $("tp-url");
+      if (tpUrl) {
+        const srcTxt = state.tasksSource === "google" ? "Google Tasks" : "Локально";
+        tpUrl.textContent = state.tasksError ? `${srcTxt} · ${state.tasksError}` : `${srcTxt} · ${location.host}/tasks`;
+        tpUrl.style.color = state.tasksError ? "var(--down)" : "";
+      }
       $("tp-count").textContent = String(open.length);
       $("tp-overdue").style.display = overdueCount > 0 ? "inline-flex" : "none";
       $("tp-overdue").textContent = `${overdueCount} проср.`;
@@ -3757,12 +3763,14 @@
       });
     });
 
-    async function fetchTasks() {
+    async function fetchTasks(force = false) {
       try {
-        const res = await fetch("/api/tasks", { cache: "no-store" });
+        const res = await fetch(force ? "/api/tasks?refresh=1" : "/api/tasks", { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         state.tasks = data.tasks || [];
+        state.tasksSource = data.source || "local";
+        state.tasksError = data.error || null;
         renderTasks();
       } catch (_) {}
     }
@@ -4709,6 +4717,9 @@
     let haDiscovered = [];
     let haFilterText = "";
     let haSettingsStatus = "";
+    let gtasksStatus = { has_client: false, has_token: false, configured: false, client_id_hint: "", auth_url: "", error: null };
+    let gtasksLists = [];
+    let gtasksMsg = "";
     let draftCfg = null;
     let settingsDirty = false;
     let toastTimer = null;
@@ -4742,7 +4753,7 @@
           ensureWidget("clock", "clock", { world_clocks: [] }),
           ensureWidget("radar", "radar", { range_km: 110, refresh_ms: 2000 }),
           ensureWidget("weather", "weather", { days: 7, refresh_min: 10, world_weather: [] }),
-          ensureWidget("tasks", "tasks", { provider: "local", refresh_ms: 4000, home_limit: 4 }),
+          ensureWidget("tasks", "tasks", { provider: "local", google_tasklist_id: "@default", refresh_sec: 60, refresh_ms: 4000, home_limit: 4 }),
           ensureWidget("markets", "markets", { refresh_min: 10, highlight_pct: 2.5, range: "1d", sparkline: true, home_page_id: "core", pages: [] }),
           ensureWidget("homeassistant", "homeassistant", { refresh_sec: 15, tariff_pln_kwh: 0.97, fixed_monthly_pln: 32.0, entities: [], labels: {} }),
         ],
@@ -4771,11 +4782,28 @@
       } catch (_) {}
     }
 
+    async function loadGtasksStatus() {
+      try {
+        const res = await fetch("/api/tasks/google/status", { cache: "no-store" });
+        if (res.ok) {
+          gtasksStatus = await res.json();
+          if (gtasksStatus.configured && !gtasksLists.length) {
+            try {
+              const lr = await fetch("/api/tasks/google/lists", { cache: "no-store" });
+              if (lr.ok) { const ld = await lr.json(); gtasksLists = ld.lists || []; }
+            } catch (_) {}
+          }
+          if (state.activePage === "settings") renderSettings();
+        }
+      } catch (_) {}
+    }
+
     function initSettingsDraft() {
       draftCfg = cloneConfigForDraft();
       markDirty(false);
       renderSettings();
       loadHaPublicSettings();
+      loadGtasksStatus();
     }
 
     function bindAutocomplete(inputEl, resultsEl, endpoint, renderRow, onPick) {
@@ -4965,13 +4993,66 @@
         </div>
 
         <!-- 6. Tasks -->
-        <div class="card s-card">
-          <div class="s-title">Задачи</div>
+        <div class="card s-card wide">
           <div class="s-row">
-            <span class="s-label">Задач на главной</span>
-            <input class="s-input num" id="s-tasks-limit" type="number" min="1" max="10" value="${Number(tasksW.options.home_limit || 4)}" />
+            <div>
+              <div class="s-title">Задачи</div>
+              <div class="s-sub">Переключайте источник в любой момент — локальный data/tasks.json не удаляется. Телефон: ${esc(location.host)}/tasks</div>
+            </div>
+            <span class="badge${gtasksStatus.configured ? " live" : ""}"><span class="badge-dot"></span><span>${gtasksStatus.configured ? "Google подключён" : (gtasksStatus.has_client ? "Нужен код OAuth" : "Локальный JSON")}</span></span>
           </div>
-          <div class="s-sub">Добавление и сроки — на телефоне: ${esc(location.host)}/tasks</div>
+          <div class="s-row">
+            <label class="s-label" style="display:flex;align-items:center;gap:8px;">Источник
+              <select class="s-select" id="s-tasks-provider">
+                <option value="local"${(tasksW.options.provider || "local") === "local" ? " selected" : ""}>Локальный JSON (data/tasks.json)</option>
+                <option value="google"${tasksW.options.provider === "google" ? " selected" : ""}>Google Tasks</option>
+              </select>
+            </label>
+            <label class="s-label" style="display:flex;align-items:center;gap:8px;">Задач на главной
+              <input class="s-input num" id="s-tasks-limit" type="number" min="1" max="10" value="${Number(tasksW.options.home_limit || 4)}" />
+            </label>
+            ${tasksW.options.provider === "google" ? `
+              <label class="s-label" style="display:flex;align-items:center;gap:8px;">Опрос (сек)
+                <input class="s-input num" id="s-tasks-refresh" type="number" min="15" max="600" value="${Number(tasksW.options.refresh_sec || 60)}" />
+              </label>
+            ` : ""}
+          </div>
+          ${tasksW.options.provider === "google" ? `
+            <div style="border-top:1px solid var(--divider);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+              <div class="s-sub">Ключи хранятся локально в data/google_tasks_secrets.json (chmod 600, вне Git). В Google Cloud Console создайте OAuth client ID типа Desktop app.</div>
+              <div class="s-row">
+                <label class="s-label" style="flex:1.2;min-width:220px;display:flex;flex-direction:column;gap:4px;">Client ID ${gtasksStatus.client_id_hint ? `(${esc(gtasksStatus.client_id_hint)})` : ""}
+                  <input class="s-input" id="s-gt-cid" type="text" autocomplete="off" placeholder="${gtasksStatus.has_client ? "Оставьте пустым, чтобы сохранить текущий" : "123456-abc.apps.googleusercontent.com"}" />
+                </label>
+                <label class="s-label" style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:4px;">Client Secret
+                  <input class="s-input" id="s-gt-csec" type="password" autocomplete="off" placeholder="${gtasksStatus.has_client ? "•••••••• (сохранён)" : "GOCSPX-..."}" />
+                </label>
+              </div>
+              <div class="s-row">
+                <button type="button" class="s-btn" id="s-gt-save-creds">Сохранить ключи</button>
+                ${gtasksStatus.auth_url ? `<a class="s-btn" href="${esc(gtasksStatus.auth_url)}" target="_blank" rel="noopener" style="text-decoration:none;">Открыть вход Google ↗</a>` : ""}
+                ${gtasksStatus.configured ? `<button type="button" class="s-btn danger" id="s-gt-disconnect">Отключить токен</button>` : ""}
+                ${gtasksMsg ? `<span class="s-sub">${esc(gtasksMsg)}</span>` : ""}
+              </div>
+              ${gtasksStatus.has_client && !gtasksStatus.configured ? `
+                <div class="s-row">
+                  <input class="s-input" id="s-gt-code" type="text" style="flex:1;min-width:240px;" placeholder="Вставьте URL http://localhost/?code=... или сам code из браузера" />
+                  <button type="button" class="s-btn primary" id="s-gt-exchange">Подключить</button>
+                </div>
+              ` : ""}
+              ${gtasksStatus.configured ? `
+                <div class="s-row">
+                  <label class="s-label" style="display:flex;align-items:center;gap:8px;flex:1;min-width:240px;">Список задач
+                    <select class="s-select" id="s-gt-list" style="flex:1;">
+                      <option value="@default"${(tasksW.options.google_tasklist_id || "@default") === "@default" ? " selected" : ""}>Основной (@default)</option>
+                      ${gtasksLists.map((l) => `<option value="${esc(l.id)}"${tasksW.options.google_tasklist_id === l.id ? " selected" : ""}>${esc(l.title)}</option>`).join("")}
+                    </select>
+                  </label>
+                  <button type="button" class="s-btn" id="s-gt-reload-lists">Обновить списки</button>
+                </div>
+              ` : ""}
+            </div>
+          ` : ""}
         </div>
 
         <!-- 7. Smart Home (Home Assistant / Appartme) -->
@@ -5187,6 +5268,91 @@
         markDirty(); renderSettings();
       }));
       $("s-tasks-limit").addEventListener("input", (e) => { tasksW.options.home_limit = parseInt(e.target.value, 10) || 4; markDirty(); });
+      $("s-tasks-provider").addEventListener("change", (e) => {
+        tasksW.options.provider = e.target.value === "google" ? "google" : "local";
+        markDirty(); renderSettings();
+        if (tasksW.options.provider === "google") loadGtasksStatus();
+      });
+      const trEl = $("s-tasks-refresh");
+      if (trEl) trEl.addEventListener("input", (e) => {
+        tasksW.options.refresh_sec = Math.max(15, Math.min(600, parseInt(e.target.value, 10) || 60));
+        markDirty();
+      });
+      const gtSave = $("s-gt-save-creds");
+      if (gtSave) gtSave.addEventListener("click", async () => {
+        const cid = $("s-gt-cid").value.trim();
+        const csec = $("s-gt-csec").value.trim();
+        gtasksMsg = "Сохранение…"; renderSettings();
+        try {
+          const res = await fetch("/api/tasks/google/credentials", {
+            method: "PUT", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ client_id: cid, client_secret: csec }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          gtasksStatus = data;
+          gtasksMsg = "Ключи сохранены — нажмите «Открыть вход Google ↗»";
+          showToast("OAuth ключи сохранены", "ok");
+        } catch (err) {
+          gtasksMsg = err.message;
+          showToast(err.message, "err");
+        }
+        renderSettings();
+      });
+      const gtEx = $("s-gt-exchange");
+      if (gtEx) gtEx.addEventListener("click", async () => {
+        const code = ($("s-gt-code")?.value || "").trim();
+        if (!code) { gtasksMsg = "Вставьте код или URL редиректа"; renderSettings(); return; }
+        gtasksMsg = "Авторизация…"; renderSettings();
+        try {
+          const res = await fetch("/api/tasks/google/exchange", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          gtasksStatus = data.status || gtasksStatus;
+          gtasksLists = data.tasklists || [];
+          gtasksMsg = `Подключено! Списков: ${gtasksLists.length}. Нажмите «Сохранить» сверху.`;
+          showToast("Google Tasks подключён", "ok");
+          fetchTasks(true);
+        } catch (err) {
+          gtasksMsg = err.message;
+          showToast(err.message, "err");
+        }
+        renderSettings();
+      });
+      const gtDisc = $("s-gt-disconnect");
+      if (gtDisc) gtDisc.addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/tasks/google/disconnect", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ remove_client: false }),
+          });
+          gtasksStatus = await res.json();
+          gtasksLists = [];
+          gtasksMsg = "Токен удалён";
+          showToast("Google Tasks отключён", "ok");
+        } catch (err) { gtasksMsg = err.message; }
+        renderSettings();
+      });
+      const gtList = $("s-gt-list");
+      if (gtList) gtList.addEventListener("change", (e) => {
+        tasksW.options.google_tasklist_id = e.target.value || "@default";
+        markDirty();
+      });
+      const gtReload = $("s-gt-reload-lists");
+      if (gtReload) gtReload.addEventListener("click", async () => {
+        gtasksMsg = "Загрузка списков…"; renderSettings();
+        try {
+          const res = await fetch("/api/tasks/google/lists?refresh=1", { cache: "no-store" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          gtasksLists = data.lists || [];
+          gtasksMsg = `Списков: ${gtasksLists.length}`;
+        } catch (err) { gtasksMsg = err.message; }
+        renderSettings();
+      });
 
       // Smart Home bindings
       $("s-ha-refresh").addEventListener("input", (e) => {
@@ -5365,6 +5531,7 @@
         fetchRadar();
         fetchWeather();
         fetchHome(true);
+        fetchTasks(true);
         initSettingsDraft();
         showToast("Сохранено в data/config.json", "ok");
       } catch (err) {

@@ -66,6 +66,8 @@
       "enabled": true,
       "options": {
         "provider": "local",
+        "google_tasklist_id": "@default",
+        "refresh_sec": 60,
         "refresh_ms": 4000,
         "home_limit": 4
       }
