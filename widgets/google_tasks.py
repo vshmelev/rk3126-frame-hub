@@ -27,7 +27,8 @@ TASKS_API_BASE = "https://tasks.googleapis.com/tasks/v1"
 SCOPE = "https://www.googleapis.com/auth/tasks"
 DEFAULT_REDIRECT_URI = "http://localhost"
 
-TIME_TAG_RE = re.compile(r"\[(?:time:)?([01]?\d|2[0-3]):([0-5]\d)\]")
+TIME_TAG_RE = re.compile(r"\[(?:time:)?([01]?\d|2[0-3])[:.]([0-5]\d)\]")
+TITLE_TIME_STRIP_RE = re.compile(r"\s*[-–—]?\s*\[(?:time:)?([01]?\d|2[0-3])[:.]([0-5]\d)\]\s*")
 PRIO_TAG = "[!]"
 
 
@@ -332,9 +333,11 @@ class GoogleTasksService:
 
     def _convert_task(self, item: dict[str, Any]) -> dict[str, Any]:
         notes = str(item.get("notes") or "")
+        raw_title = str(item.get("title") or "").strip()
         due_raw = str(item.get("due") or "").strip()
         due_date_only = due_raw[:10] if len(due_raw) >= 10 else None
-        time_hm = _extract_time_tag(notes)
+        time_hm = _extract_time_tag(notes) or _extract_time_tag(raw_title)
+        display_title = TITLE_TIME_STRIP_RE.sub(" ", raw_title).strip() if _extract_time_tag(raw_title) else raw_title
         if due_date_only and time_hm:
             due_at = f"{due_date_only}T{time_hm}"
         elif due_date_only:
@@ -354,7 +357,7 @@ class GoogleTasksService:
 
         return {
             "id": str(item.get("id") or ""),
-            "text": str(item.get("title") or "").strip() or "(без названия)",
+            "text": display_title or "(без названия)",
             "done": is_done,
             "priority": _has_prio_tag(notes),
             "source": "google",
