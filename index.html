@@ -2268,6 +2268,9 @@
                 <button class="sh-scale-btn active" type="button" data-rf-range="110">110 км</button>
                 <button class="sh-scale-btn" type="button" data-rf-range="180">180 км</button>
               </div>
+              <div class="sh-scale-toggle" role="group" aria-label="Слой карты">
+                <button class="sh-scale-btn" type="button" id="rf-map-toggle" aria-pressed="true">Карта</button>
+              </div>
             </div>
             <div class="radar-stage">
               <div class="radar-box" id="rf-box">
@@ -2278,6 +2281,8 @@
                       <stop offset="55%" stop-color="rgba(108,180,255,0.035)" />
                       <stop offset="100%" stop-color="rgba(108,180,255,0)" />
                     </radialGradient>
+                    <clipPath id="rf-map-clip-full"><circle cx="200" cy="200" r="176" /></clipPath>
+                    <clipPath id="rf-map-clip-south"><rect x="0" y="92" width="400" height="308" /></clipPath>
                   </defs>
                   <g id="rf-grid-full">
                     <circle id="rf-bg-circle" cx="200" cy="200" r="176" fill="url(#rf-rad-bg)" />
@@ -2324,6 +2329,7 @@
                       <line x1="360" y1="196" x2="360" y2="204" />
                     </g>
                   </g>
+                  <g id="rf-map-layer" clip-path="url(#rf-map-clip-full)" style="display:none;pointer-events:none;"></g>
                   <text id="rf-r1" x="205" y="156" fill="var(--text-muted)" font-size="11">30 км</text>
                   <text id="rf-r2" x="205" y="108" fill="var(--text-muted)" font-size="11">60 км</text>
                   <text id="rf-r3" x="205" y="46" fill="var(--text-muted)" font-size="11">100 км</text>
@@ -3372,6 +3378,7 @@
 
     const RADAR_VIEW_KEY = "frame_hub_radar_view_v1";
     const RADAR_RANGE_KEY = "frame_hub_radar_range_v1";
+    const RADAR_MAP_KEY = "frame_hub_radar_map_v1";
     let radarViewMode = (() => {
       try { return localStorage.getItem(RADAR_VIEW_KEY) === "south" ? "south" : "full"; } catch (_) { return "full"; }
     })();
@@ -3381,6 +3388,66 @@
         return [50, 110, 180].includes(v) ? v : 110;
       } catch (_) { return 110; }
     })();
+    let radarShowMap = (() => {
+      try { return localStorage.getItem(RADAR_MAP_KEY) !== "0"; } catch (_) { return true; }
+    })();
+    const radarMapCache = {};
+
+    function renderRadarMapLayer(d) {
+      const layer = $("rf-map-layer");
+      if (!layer || !d || !d.ok) return;
+      const isSouth = radarViewMode === "south";
+      const parts = [];
+      (d.coastline || []).forEach((pts) => {
+        parts.push(`<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="1.25" opacity="0.34" stroke-linejoin="round" />`);
+      });
+      (d.rivers || []).forEach((pts) => {
+        parts.push(`<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="1.05" opacity="0.28" stroke-linejoin="round" />`);
+      });
+      (d.borders || []).forEach((pts) => {
+        parts.push(`<polyline points="${pts}" fill="none" stroke="var(--text-secondary)" stroke-width="1.25" stroke-dasharray="4 3" opacity="0.45" stroke-linejoin="round" />`);
+      });
+      (d.cities || []).forEach((c) => {
+        const distFromC = Math.hypot(c.x - 200, c.y - 200);
+        // Avoid half-clipped city labels at the circular 360° rim
+        if (!isSouth && distFromC > 158) return;
+        const rDot = c.major ? 2.0 : 1.4;
+        const fSz = c.major ? 8.8 : 7.8;
+        const op = c.major ? 0.78 : 0.62;
+        parts.push(
+          `<g opacity="${op}">` +
+          `<circle cx="${c.x}" cy="${c.y}" r="${rDot}" fill="var(--text-secondary)" />` +
+          `<text x="${c.x}" y="${(c.y - 4.2).toFixed(1)}" text-anchor="middle" fill="var(--text-secondary)" font-size="${fSz}" font-weight="${c.major ? 600 : 500}" paint-order="stroke" stroke="rgba(6,12,24,0.86)" stroke-width="2.2">${esc(c.name)}</text>` +
+          `</g>`
+        );
+      });
+      layer.innerHTML = parts.join("");
+    }
+
+    async function ensureRadarMap() {
+      const layer = $("rf-map-layer");
+      if (!layer) return;
+      layer.setAttribute("clip-path", radarViewMode === "south" ? "url(#rf-map-clip-south)" : "url(#rf-map-clip-full)");
+      if (!radarShowMap) {
+        layer.style.display = "none";
+        return;
+      }
+      layer.style.display = "";
+      const key = String(radarRangeKm);
+      if (radarMapCache[key]) {
+        renderRadarMapLayer(radarMapCache[key]);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/radar/basemap?range=${encodeURIComponent(key)}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (d && d.ok) {
+          radarMapCache[key] = d;
+          if (String(radarRangeKm) === key && radarShowMap) renderRadarMapLayer(d);
+        }
+      } catch (_) {}
+    }
 
     function applyRadarViewControls() {
       const box = $("rf-box");
@@ -3388,6 +3455,7 @@
       const gFull = $("rf-grid-full");
       const gSouth = $("rf-grid-south");
       const outEl = $("rf-outline");
+      const mapBtn = $("rf-map-toggle");
       const r1 = $("rf-r1"), r2 = $("rf-r2"), r3 = $("rf-r3");
       const isSouth = radarViewMode === "south";
       if (box) box.classList.toggle("south", isSouth);
@@ -3395,6 +3463,10 @@
       if (gFull) gFull.style.display = isSouth ? "none" : "";
       if (gSouth) gSouth.style.display = isSouth ? "" : "none";
       if (outEl) outEl.removeAttribute("clip-path");
+      if (mapBtn) {
+        mapBtn.classList.toggle("active", radarShowMap);
+        mapBtn.setAttribute("aria-pressed", radarShowMap ? "true" : "false");
+      }
       if (r1 && r2 && r3) {
         r1.setAttribute("x", isSouth ? "209" : "205");
         r2.setAttribute("x", isSouth ? "209" : "205");
@@ -3409,7 +3481,15 @@
       document.querySelectorAll("[data-rf-range]").forEach((b) => {
         b.classList.toggle("active", Number(b.getAttribute("data-rf-range")) === radarRangeKm);
       });
+      ensureRadarMap();
     }
+
+    const rfMapBtn = $("rf-map-toggle");
+    if (rfMapBtn) rfMapBtn.addEventListener("click", () => {
+      radarShowMap = !radarShowMap;
+      try { localStorage.setItem(RADAR_MAP_KEY, radarShowMap ? "1" : "0"); } catch (_) {}
+      applyRadarViewControls();
+    });
 
     document.querySelectorAll("[data-rf-view]").forEach((btn) => {
       btn.addEventListener("click", () => {
