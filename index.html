@@ -1715,6 +1715,122 @@
     @media (max-width: 900px) {
       .photos-stage { min-height: calc(100vh - 98px); border-radius: 14px; }
     }
+    /* Split Tasks + Google Calendar Agenda layout */
+    .tasks-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+      flex: 1;
+      min-height: 0;
+    }
+    .tasks-layout.split {
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    }
+    .tasks-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      min-height: 0;
+    }
+    .cal-card {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .cal-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      min-height: 0;
+      flex: 1;
+      padding-right: 2px;
+    }
+    .cal-day-group { display: flex; flex-direction: column; gap: 5px; }
+    .cal-day-hdr {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      padding: 2px 2px 0;
+    }
+    .cal-day-hdr.today { color: var(--accent); }
+    .cal-event {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      border-left: 3px solid var(--accent);
+      cursor: pointer;
+      text-align: left;
+      border-top: none;
+      border-right: none;
+      border-bottom: none;
+      color: inherit;
+      font: inherit;
+      width: 100%;
+    }
+    .cal-event:hover { background: rgba(255, 255, 255, 0.06); }
+    .cal-ev-time {
+      flex-shrink: 0;
+      width: 78px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.3;
+    }
+    .cal-ev-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .cal-ev-title { font-size: 0.9rem; font-weight: 600; color: var(--text-primary); line-height: 1.25; }
+    .cal-ev-meta { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal-cal-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .cal-cal-chip.active { border-color: rgba(108, 180, 255, 0.5); color: var(--text-primary); background: rgba(108, 180, 255, 0.14); }
+    .cal-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .cal-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(3, 6, 12, 0.72);
+    }
+    .cal-modal-backdrop.open { display: flex; }
+    .cal-modal {
+      width: min(460px, 100%);
+      max-height: 82vh;
+      overflow-y: auto;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: #101724;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    @media (max-width: 900px) {
+      .tasks-layout.split { grid-template-columns: minmax(0, 1fr); }
+    }
     @media (max-width: 900px) {
       .sys-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sys-bottom { grid-template-columns: 1fr; }
@@ -2472,23 +2588,48 @@
         <div class="world-weather-row" id="wp-world" aria-label="Погода в других городах"></div>
       </section>
 
-      <!-- PAGE 4: TASKS -->
+      <!-- PAGE 4: TASKS (+ optional Google Calendar agenda column) -->
       <section class="page" id="page-tasks">
         <div class="page-header">
           <h1 class="page-title">Задачи <span class="tasks-count" id="tp-count">0</span> <span class="tasks-count overdue" id="tp-overdue" style="display:none;">0</span></h1>
           <span class="page-sub" id="tp-url"></span>
         </div>
-        <div class="filter-chips" id="tp-filters">
-          <button type="button" class="filter-chip active" data-filter="all">Активные</button>
-          <button type="button" class="filter-chip" data-filter="urgent">Срочные / проср.</button>
-          <button type="button" class="filter-chip" data-filter="today">Сегодня</button>
-          <button type="button" class="filter-chip" data-filter="done">Выполненные</button>
-        </div>
-        <div class="card tasks-card">
-          <div class="task-alert" id="tp-alert" style="display:none;"></div>
-          <div class="tasks-list" id="tp-list"><div class="tasks-empty">Загрузка задач…</div></div>
+        <div class="tasks-layout" id="tp-layout">
+          <div class="tasks-col">
+            <div class="filter-chips" id="tp-filters">
+              <button type="button" class="filter-chip active" data-filter="all">Активные</button>
+              <button type="button" class="filter-chip" data-filter="urgent">Срочные / проср.</button>
+              <button type="button" class="filter-chip" data-filter="today">Сегодня</button>
+              <button type="button" class="filter-chip" data-filter="done">Выполненные</button>
+            </div>
+            <div class="card tasks-card">
+              <div class="task-alert" id="tp-alert" style="display:none;"></div>
+              <div class="tasks-list" id="tp-list"><div class="tasks-empty">Загрузка задач…</div></div>
+            </div>
+          </div>
+          <div class="card cal-card" id="cal-panel" style="display:none;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div class="card-title">
+                <span>Календарь</span>
+                <span class="tasks-count" id="cal-days-lbl">14 дн.</span>
+              </div>
+              <button class="s-btn" type="button" id="cal-refresh" style="padding:3px 9px;font-size:0.76rem;">↻</button>
+            </div>
+            <div class="cal-list" id="cal-list"><div class="tasks-empty">Загрузка событий…</div></div>
+          </div>
         </div>
       </section>
+      <div class="cal-modal-backdrop" id="cal-modal-backdrop">
+        <div class="cal-modal" id="cal-modal">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+            <div style="font-size:1.08rem;font-weight:700;color:var(--text-primary);" id="cm-title"></div>
+            <button class="photos-btn" type="button" id="cm-close" aria-label="Закрыть" style="width:30px;height:30px;font-size:0.9rem;flex-shrink:0;">✕</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.84rem;color:var(--text-secondary);" id="cm-meta"></div>
+          <div class="s-sub" id="cm-location" style="display:none;color:var(--text-primary);"></div>
+          <div class="s-sub" id="cm-desc" style="display:none;white-space:pre-wrap;line-height:1.4;color:var(--text-secondary);"></div>
+        </div>
+      </div>
 
       <!-- PAGE 5: MARKETS -->
       <section class="page" id="page-markets">
@@ -2811,7 +2952,7 @@
       if (pageId === "radar") fetchRadar();
       if (pageId === "markets") renderMarkets();
       if (pageId === "weather") { renderWeather(); renderWorldWeather(); }
-      if (pageId === "tasks") renderTasks();
+      if (pageId === "tasks") { renderTasks(); renderCalendar(); }
       if (pageId === "smarthome") { renderSmartHome(); fetchHome(); }
       if (pageId === "photos") enterPhotosPage();
       else leavePhotosPage();
@@ -5170,6 +5311,9 @@
     let gdriveStatus = { has_client: false, reused_client: false, has_token: false, configured: false, client_id_hint: "", auth_url: "", error: null };
     let gdriveFolders = [];
     let gdriveMsg = "";
+    let gcalStatus = { has_client: false, reused_client: false, has_token: false, configured: false, client_id_hint: "", auth_url: "", error: null };
+    let gcalCalendars = [];
+    let gcalMsg = "";
     let draftCfg = null;
     let settingsDirty = false;
     let toastTimer = null;
@@ -5265,6 +5409,22 @@
       } catch (_) {}
     }
 
+    async function loadGcalStatus() {
+      try {
+        const res = await fetch("/api/calendar/google/status", { cache: "no-store" });
+        if (res.ok) {
+          gcalStatus = await res.json();
+          if (gcalStatus.configured && !gcalCalendars.length) {
+            try {
+              const lr = await fetch("/api/calendar/google/calendars", { cache: "no-store" });
+              if (lr.ok) { const ld = await lr.json(); gcalCalendars = ld.calendars || []; }
+            } catch (_) {}
+          }
+          if (state.activePage === "settings") renderSettings();
+        }
+      } catch (_) {}
+    }
+
     function initSettingsDraft() {
       draftCfg = cloneConfigForDraft();
       markDirty(false);
@@ -5272,6 +5432,7 @@
       loadHaPublicSettings();
       loadGtasksStatus();
       loadGdriveStatus();
+      loadGcalStatus();
     }
 
     function bindAutocomplete(inputEl, resultsEl, endpoint, renderRow, onPick) {
@@ -5520,6 +5681,58 @@
                   <button type="button" class="s-btn" id="s-gt-reload-lists">Обновить списки</button>
                 </div>
               ` : ""}
+            </div>
+          ` : ""}
+        </div>
+
+        <!-- 6b. Google Calendar (second column on Tasks page) -->
+        <div class="card s-card wide">
+          <div class="s-row">
+            <div>
+              <div class="s-title">Календарь (Google Calendar · на странице «Задачи»)</div>
+              <div class="s-sub">Показывает события второй колонкой рядом с задачами (только чтение). Client ID/Secret подтягиваются из Google Tasks${gcalStatus.reused_client ? " ✓" : ""}.</div>
+            </div>
+            <span class="badge${gcalStatus.configured ? " live" : ""}"><span class="badge-dot"></span><span>${gcalStatus.configured ? "Подключено" : (gcalStatus.has_client ? "Нужен код OAuth" : "Не настроено")}</span></span>
+          </div>
+          <div class="s-row">
+            <label class="s-label" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="s-cal-enabled"${tasksW.options.calendar_enabled !== false ? " checked" : ""} /> Показывать колонку календаря
+            </label>
+            <label class="s-label" style="display:flex;align-items:center;gap:8px;">Горизонт
+              <select class="s-select" id="s-cal-days">
+                ${[7, 14, 30].map((d) => `<option value="${d}"${Number(tasksW.options.calendar_days || 14) === d ? " selected" : ""}>${d} дней</option>`).join("")}
+              </select>
+            </label>
+          </div>
+          <div class="s-sub">В Google Cloud Console включите <strong>Google Calendar API</strong> (в том же проекте <code>My First Project</code>).</div>
+          ${!gcalStatus.has_client ? `
+            <div class="s-row">
+              <input class="s-input" id="s-gc-cid" type="text" style="flex:1.2;min-width:200px;" placeholder="Client ID" />
+              <input class="s-input" id="s-gc-csec" type="password" style="flex:1;min-width:180px;" placeholder="Client Secret" />
+              <button type="button" class="s-btn" id="s-gc-save-creds">Сохранить ключи</button>
+            </div>
+          ` : ""}
+          <div class="s-row">
+            ${gcalStatus.auth_url ? `<a class="s-btn" href="${esc(gcalStatus.auth_url)}" target="_blank" rel="noopener" style="text-decoration:none;">Открыть вход Google Calendar ↗</a>` : ""}
+            ${gcalStatus.configured ? `<button type="button" class="s-btn danger" id="s-gc-disconnect">Отключить токен</button>` : ""}
+            ${gcalMsg ? `<span class="s-sub">${esc(gcalMsg)}</span>` : ""}
+          </div>
+          ${gcalStatus.has_client && !gcalStatus.configured ? `
+            <div class="s-row">
+              <input class="s-input" id="s-gc-code" type="text" style="flex:1;min-width:240px;" placeholder="Вставьте URL http://localhost/?...&code=... из браузера" />
+              <button type="button" class="s-btn primary" id="s-gc-exchange">Подключить</button>
+            </div>
+          ` : ""}
+          ${gcalStatus.configured ? `
+            <div class="s-row" style="align-items:flex-start;">
+              <div style="display:flex;flex-wrap:wrap;gap:6px;flex:1;">
+                ${gcalCalendars.map((c) => {
+                  const selList = Array.isArray(tasksW.options.google_calendar_ids) ? tasksW.options.google_calendar_ids : [];
+                  const on = selList.length ? selList.includes(c.id) : Boolean(c.primary);
+                  return `<button type="button" class="cal-cal-chip${on ? " active" : ""}" data-cal-id="${esc(c.id)}"><span class="cal-dot" style="background:${esc(c.color || "#6cb4ff")};"></span><span>${esc(c.summary)}</span></button>`;
+                }).join("")}
+              </div>
+              <button type="button" class="s-btn" id="s-gc-reload-cals">Обновить</button>
             </div>
           ` : ""}
         </div>
@@ -5879,6 +6092,86 @@
       });
 
       // Photos (Google Drive) bindings
+      const calEnEl = $("s-cal-enabled");
+      if (calEnEl) calEnEl.addEventListener("change", (e) => {
+        tasksW.options.calendar_enabled = Boolean(e.target.checked);
+        markDirty();
+      });
+      const calDaysEl = $("s-cal-days");
+      if (calDaysEl) calDaysEl.addEventListener("change", (e) => {
+        tasksW.options.calendar_days = Math.max(3, Math.min(30, parseInt(e.target.value, 10) || 14));
+        markDirty();
+      });
+      const gcSave = $("s-gc-save-creds");
+      if (gcSave) gcSave.addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/calendar/google/credentials", {
+            method: "PUT", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ client_id: $("s-gc-cid").value.trim(), client_secret: $("s-gc-csec").value.trim() }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          gcalStatus = data;
+          gcalMsg = "Ключи сохранены — нажмите «Открыть вход Google Calendar ↗»";
+        } catch (err) { gcalMsg = err.message; showToast(err.message, "err"); }
+        renderSettings();
+      });
+      const gcEx = $("s-gc-exchange");
+      if (gcEx) gcEx.addEventListener("click", async () => {
+        const code = ($("s-gc-code")?.value || "").trim();
+        if (!code) { gcalMsg = "Вставьте URL редиректа с code="; renderSettings(); return; }
+        gcalMsg = "Авторизация…"; renderSettings();
+        try {
+          const res = await fetch("/api/calendar/google/exchange", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          gcalStatus = data.status || gcalStatus;
+          gcalCalendars = data.calendars || [];
+          gcalMsg = `Подключено! Календарей: ${gcalCalendars.length}. Выберите нужные и нажмите «Сохранить».`;
+          fetchCalendar(true);
+        } catch (err) { gcalMsg = err.message; showToast(err.message, "err"); }
+        renderSettings();
+      });
+      const gcDisc = $("s-gc-disconnect");
+      if (gcDisc) gcDisc.addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/calendar/google/disconnect", { method: "POST" });
+          gcalStatus = await res.json();
+          gcalCalendars = [];
+          gcalMsg = "Токен Google Calendar удалён";
+          fetchCalendar(false);
+        } catch (err) { gcalMsg = err.message; }
+        renderSettings();
+      });
+      const gcReload = $("s-gc-reload-cals");
+      if (gcReload) gcReload.addEventListener("click", async () => {
+        gcalMsg = "Загрузка календарей…"; renderSettings();
+        try {
+          const res = await fetch("/api/calendar/google/calendars?refresh=1", { cache: "no-store" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          gcalCalendars = data.calendars || [];
+          gcalMsg = `Календарей: ${gcalCalendars.length}`;
+        } catch (err) { gcalMsg = err.message; }
+        renderSettings();
+      });
+      document.querySelectorAll("[data-cal-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const cid = btn.getAttribute("data-cal-id");
+          let cur = Array.isArray(tasksW.options.google_calendar_ids) ? [...tasksW.options.google_calendar_ids] : [];
+          if (!cur.length) {
+            cur = gcalCalendars.filter((c) => c.primary).map((c) => c.id);
+          }
+          if (cur.includes(cid)) cur = cur.filter((x) => x !== cid);
+          else cur.push(cid);
+          tasksW.options.google_calendar_ids = cur;
+          markDirty();
+          renderSettings();
+        });
+      });
       const piEl = $("s-photos-interval");
       if (piEl) piEl.addEventListener("input", (e) => {
         photosW.options.interval_sec = Math.max(5, Math.min(300, parseInt(e.target.value, 10) || 20));
@@ -6218,6 +6511,101 @@
       if (Array.isArray(cWW)) state.worldWeatherData = cWW;
     } catch (_) {}
 
+    /* ---------------- GOOGLE CALENDAR (agenda column on Tasks page) ---------------- */
+    let calendarData = null;
+
+    function fmtCalDayHeader(isoDate) {
+      const nowInfo = getNowLocalParts();
+      const today = nowInfo.today;
+      const tomDt = new Date(today + "T12:00:00");
+      tomDt.setDate(tomDt.getDate() + 1);
+      const tom = tomDt.toISOString().slice(0, 10);
+      const dt = new Date(isoDate + "T12:00:00");
+      const label = dt.toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "short" });
+      if (isoDate === today) return { text: `Сегодня · ${label}`, isToday: true };
+      if (isoDate === tom) return { text: `Завтра · ${label}`, isToday: false };
+      return { text: label, isToday: false };
+    }
+
+    function openCalModal(ev) {
+      const bd = $("cal-modal-backdrop");
+      if (!bd || !ev) return;
+      $("cm-title").textContent = ev.title || "(без названия)";
+      const hdr = fmtCalDayHeader(ev.date);
+      $("cm-meta").innerHTML =
+        `<span style="display:inline-flex;align-items:center;gap:6px;"><span class="cal-dot" style="background:${esc(ev.color || "#6cb4ff")};"></span>${esc(ev.calendar_name || "Календарь")}</span>` +
+        `<span>·</span><span>${esc(hdr.text)}, ${esc(ev.time_label || "")}</span>`;
+      const locEl = $("cm-location");
+      if (ev.location) { locEl.textContent = `Место: ${ev.location}`; locEl.style.display = "block"; }
+      else { locEl.style.display = "none"; }
+      const dEl = $("cm-desc");
+      if (ev.description) { dEl.textContent = ev.description; dEl.style.display = "block"; }
+      else { dEl.style.display = "none"; }
+      bd.classList.add("open");
+    }
+
+    function renderCalendar() {
+      const layout = $("tp-layout");
+      const panel = $("cal-panel");
+      const listEl = $("cal-list");
+      const daysLbl = $("cal-days-lbl");
+      if (!layout || !panel || !listEl) return;
+      const show = Boolean(calendarData && calendarData.configured && calendarData.enabled !== false);
+      layout.classList.toggle("split", show);
+      panel.style.display = show ? "flex" : "none";
+      if (!show) return;
+      if (daysLbl) daysLbl.textContent = `${calendarData.days_ahead || 14} дн.`;
+      const events = Array.isArray(calendarData.events) ? calendarData.events : [];
+      if (!events.length) {
+        listEl.innerHTML = `<div class="tasks-empty">${esc(calendarData.error || "На ближайшие дни событий нет")}</div>`;
+        return;
+      }
+      const groups = new Map();
+      events.forEach((ev) => {
+        const k = ev.date || "";
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(ev);
+      });
+      const chunks = [];
+      let idx = 0;
+      const flat = [];
+      groups.forEach((evs, isoDate) => {
+        const hdr = fmtCalDayHeader(isoDate);
+        const rows = evs.map((ev) => {
+          const i = idx++;
+          flat.push(ev);
+          const metaParts = [];
+          if (ev.calendar_name) metaParts.push(ev.calendar_name);
+          if (ev.location) metaParts.push(ev.location);
+          return (
+            `<button type="button" class="cal-event" data-cal-ev="${i}" style="border-left-color:${esc(ev.color || "#6cb4ff")};">` +
+            `<span class="cal-ev-time">${esc(ev.time_label || "")}</span>` +
+            `<span class="cal-ev-body">` +
+            `<span class="cal-ev-title">${esc(ev.title || "")}</span>` +
+            (metaParts.length ? `<span class="cal-ev-meta">${esc(metaParts.join(" · "))}</span>` : "") +
+            `</span></button>`
+          );
+        }).join("");
+        chunks.push(`<div class="cal-day-group"><div class="cal-day-hdr${hdr.isToday ? " today" : ""}">${esc(hdr.text)}</div>${rows}</div>`);
+      });
+      listEl.innerHTML = chunks.join("");
+      listEl.querySelectorAll("[data-cal-ev]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const ev = flat[parseInt(btn.getAttribute("data-cal-ev"), 10)];
+          if (ev) openCalModal(ev);
+        });
+      });
+    }
+
+    async function fetchCalendar(force = false) {
+      try {
+        const res = await fetch(force ? "/api/calendar?refresh=1" : "/api/calendar", { cache: "no-store" });
+        if (!res.ok) return;
+        calendarData = await res.json();
+        renderCalendar();
+      } catch (_) {}
+    }
+
     /* ---------------- PHOTOS (pure Google Drive slideshow) ---------------- */
     const PHOTOS_NAV_KEY = "frame_hub_photos_nav_v1";
     let photosItems = [];
@@ -6482,6 +6870,14 @@
     setInterval(fetchRadar, 2000);
     fetchTasks();
     setInterval(fetchTasks, 4000);
+    fetchCalendar();
+    setInterval(fetchCalendar, 5 * 60 * 1000);
+    const calRefBtn = $("cal-refresh");
+    if (calRefBtn) calRefBtn.addEventListener("click", () => fetchCalendar(true));
+    const cmClose = $("cm-close");
+    if (cmClose) cmClose.addEventListener("click", () => $("cal-modal-backdrop").classList.remove("open"));
+    const cmBd = $("cal-modal-backdrop");
+    if (cmBd) cmBd.addEventListener("click", (e) => { if (e.target === cmBd) cmBd.classList.remove("open"); });
     fetchMarkets();
     setInterval(fetchMarkets, 10 * 60 * 1000);
     /* ---------------- SYSTEM (Raspberry Pi health & services) ---------------- */

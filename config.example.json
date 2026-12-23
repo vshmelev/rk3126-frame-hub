@@ -70,7 +70,11 @@
         "google_tasklist_id": "@default",
         "refresh_sec": 60,
         "refresh_ms": 4000,
-        "home_limit": 4
+        "home_limit": 4,
+        "calendar_enabled": true,
+        "google_calendar_ids": [],
+        "calendar_days": 14,
+        "calendar_refresh_sec": 300
       }
     },
     {

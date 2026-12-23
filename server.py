@@ -42,6 +42,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
+from widgets.google_calendar import GoogleCalendarService
 from widgets.google_tasks import GoogleTasksService
 from widgets.homeassistant import ENTITY_ID_RE, HomeAssistantService
 from widgets.location import LocationService
@@ -62,6 +63,8 @@ MARKETS_CACHE_FILE = DATA_DIR / "markets_cache.json"
 HA_SECRETS_FILE = DATA_DIR / "ha_secrets.json"
 GOOGLE_TASKS_SECRETS_FILE = DATA_DIR / "google_tasks_secrets.json"
 GOOGLE_TASKS_CACHE_FILE = DATA_DIR / "google_tasks_cache.json"
+GOOGLE_CALENDAR_SECRETS_FILE = DATA_DIR / "google_calendar_secrets.json"
+GOOGLE_CALENDAR_CACHE_FILE = DATA_DIR / "google_calendar_cache.json"
 GOOGLE_DRIVE_SECRETS_FILE = DATA_DIR / "google_drive_secrets.json"
 PHOTOS_CACHE_DIR = DATA_DIR / "photos_cache"
 RADAR_STATS_FILE = DATA_DIR / "radar_stats.json"
@@ -267,6 +270,15 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
             prov = str(opts.get("provider") or "local").strip().lower()
             if prov not in ("local", "google"):
                 prov = "local"
+            cal_ids_raw = opts.get("google_calendar_ids")
+            cal_ids: list[str] = []
+            if isinstance(cal_ids_raw, list):
+                seen_c: set[str] = set()
+                for c_item in cal_ids_raw[:10]:
+                    cs = str(c_item or "").strip()
+                    if cs and cs not in seen_c:
+                        seen_c.add(cs)
+                        cal_ids.append(cs)
             widgets.append({
                 "id": wid,
                 "type": "tasks",
@@ -277,6 +289,10 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
                     "refresh_sec": _clamp_int(opts.get("refresh_sec", 60), 15, 600, 60),
                     "refresh_ms": _clamp_int(opts.get("refresh_ms", 4000), 2000, 30000, 4000),
                     "home_limit": _clamp_int(opts.get("home_limit", 4), 1, 10, 4),
+                    "calendar_enabled": bool(opts.get("calendar_enabled", True)),
+                    "google_calendar_ids": cal_ids,
+                    "calendar_days": _clamp_int(opts.get("calendar_days", 14), 3, 30, 14),
+                    "calendar_refresh_sec": _clamp_int(opts.get("calendar_refresh_sec", 300), 60, 3600, 300),
                 },
             })
 
@@ -497,6 +513,12 @@ def get_radar_range_km(cfg: dict[str, Any], widget: dict[str, Any] | None = None
 LOCATION_SERVICE = LocationService(LOCATION_CACHE_FILE)
 TASKS_STORE = LocalTasksStore(TASKS_FILE, LOCATION_SERVICE)
 GOOGLE_TASKS_SERVICE = GoogleTasksService(GOOGLE_TASKS_SECRETS_FILE, GOOGLE_TASKS_CACHE_FILE, LOCATION_SERVICE)
+GOOGLE_CALENDAR_SERVICE = GoogleCalendarService(
+    GOOGLE_CALENDAR_SECRETS_FILE,
+    GOOGLE_CALENDAR_CACHE_FILE,
+    LOCATION_SERVICE,
+    tasks_secrets_file=GOOGLE_TASKS_SECRETS_FILE,
+)
 RADAR_SERVICE = RadarService(LOCATION_SERVICE, stats_file=RADAR_STATS_FILE)
 RADAR_BASEMAP_SERVICE = RadarBasemapService(LOCATION_SERVICE, RADAR_BASEMAP_FILE, tiles_dir=RADAR_TILES_DIR)
 MARKETS_SERVICE = MarketsService(MARKETS_CACHE_FILE)
@@ -545,7 +567,7 @@ class HubHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args: Any) -> None:
-        if args and any(p in str(args[0]) for p in ("/api/radar", "/api/tasks", "/api/markets", "/api/home", "/api/photos", "/api/system", "/api/widgets")):
+        if args and any(p in str(args[0]) for p in ("/api/radar", "/api/tasks", "/api/calendar", "/api/markets", "/api/home", "/api/photos", "/api/system", "/api/widgets")):
             return
         super().log_message(format, *args)
 
@@ -630,6 +652,37 @@ class HubHandler(BaseHTTPRequestHandler):
 
         if path == "/api/tasks/google/status":
             self._send_json(HTTPStatus.OK, GOOGLE_TASKS_SERVICE.get_public_status())
+            return
+
+        if path == "/api/calendar/google/status":
+            self._send_json(HTTPStatus.OK, GOOGLE_CALENDAR_SERVICE.get_public_status())
+            return
+
+        if path == "/api/calendar/google/calendars":
+            try:
+                force = (qs.get("refresh") or [""])[0] in ("1", "true")
+                cals = GOOGLE_CALENDAR_SERVICE.list_calendars(force=force)
+                self._send_json(HTTPStatus.OK, {"calendars": cals})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc), "calendars": []})
+            return
+
+        if path == "/api/calendar":
+            cfg = load_hub_config()
+            w = find_widget(cfg, widget_type="tasks")
+            opts = (w or {}).get("options") or {}
+            if not bool(opts.get("calendar_enabled", True)):
+                self._send_json(HTTPStatus.OK, {"configured": GOOGLE_CALENDAR_SERVICE.is_configured(), "enabled": False, "events": [], "days_ahead": int(opts.get("calendar_days", 14) or 14), "error": None})
+                return
+            force = (qs.get("refresh") or [""])[0] in ("1", "true")
+            res = GOOGLE_CALENDAR_SERVICE.list_events(
+                opts.get("google_calendar_ids") or [],
+                days_ahead=int(opts.get("calendar_days", 14) or 14),
+                refresh_sec=float(opts.get("calendar_refresh_sec", 300) or 300),
+                force=force,
+            )
+            res["enabled"] = True
+            self._send_json(HTTPStatus.OK, res)
             return
 
         if path == "/api/tasks/google/lists":
@@ -891,6 +944,20 @@ class HubHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid request: {exc}"})
             return
 
+        if path == "/api/calendar/google/credentials":
+            try:
+                body = self._read_json_body()
+                st = GOOGLE_CALENDAR_SERVICE.save_credentials(
+                    client_id=str(body.get("client_id", "")),
+                    client_secret=str(body.get("client_secret", "")),
+                )
+                self._send_json(HTTPStatus.OK, st)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid request: {exc}"})
+            return
+
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
     def do_POST(self) -> None:
@@ -930,6 +997,24 @@ class HubHandler(BaseHTTPRequestHandler):
         if path == "/api/photos/google/disconnect":
             try:
                 self._send_json(HTTPStatus.OK, PHOTOS_SERVICE.disconnect())
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if path == "/api/calendar/google/exchange":
+            try:
+                body = self._read_json_body()
+                res = GOOGLE_CALENDAR_SERVICE.exchange_code(str(body.get("code", "")))
+                self._send_json(HTTPStatus.OK, res)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+
+        if path == "/api/calendar/google/disconnect":
+            try:
+                self._send_json(HTTPStatus.OK, GOOGLE_CALENDAR_SERVICE.disconnect())
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
