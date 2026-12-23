@@ -1496,6 +1496,83 @@
     .sys-kv-lbl { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
     .sys-kv-val { font-size: 0.88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nav-dot.alert { background: var(--down); box-shadow: 0 0 6px rgba(255,126,117,0.65); }
+
+    /* Photos page (pure gallery, zero heavy animations for RK3126) */
+    #page-photos.active { padding: 0; gap: 0; }
+    .photos-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .photos-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .photos-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+      padding: 24px;
+      color: var(--text-secondary);
+      max-width: 420px;
+    }
+    .photos-controls {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(8, 12, 20, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .photos-controls.visible { opacity: 1; pointer-events: auto; }
+    .photos-btn {
+      font: inherit;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-size: 1.05rem;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .photos-btn:active { transform: scale(0.94); }
+    .photos-counter {
+      font-size: 0.82rem;
+      color: rgba(255, 255, 255, 0.82);
+      font-variant-numeric: tabular-nums;
+      min-width: 48px;
+      text-align: center;
+    }
+    @media (max-width: 900px) {
+      .photos-stage { min-height: calc(100vh - 98px); border-radius: 14px; }
+    }
     @media (max-width: 900px) {
       .sys-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sys-bottom { grid-template-columns: 1fr; }
@@ -2283,7 +2360,26 @@
         <div id="sh-body" style="display:flex;flex-direction:column;gap:10px;flex:0 0 auto;padding-bottom:16px;"></div>
       </section>
 
-      <!-- PAGE 7: SYSTEM (Raspberry Pi health & services) -->
+      <!-- PAGE 7: PHOTOS (pure Google Drive slideshow) -->
+      <section class="page" id="page-photos">
+        <div class="photos-stage" id="photos-stage">
+          <img class="photos-img" id="photos-img" alt="" style="display:none;" />
+          <div class="photos-empty" id="photos-empty">
+            <div style="font-size:1.1rem;font-weight:600;color:var(--text-primary);">Фото не подключены</div>
+            <div class="s-sub" id="photos-empty-msg">Подключите папку Google Drive в разделе Настройки → Фото.</div>
+            <button class="s-btn primary" type="button" id="photos-goto-settings">Открыть Настройки</button>
+          </div>
+          <div class="photos-controls" id="photos-controls">
+            <button class="photos-btn" type="button" id="photos-prev" aria-label="Предыдущее">‹</button>
+            <button class="photos-btn" type="button" id="photos-toggle" aria-label="Пауза">❚❚</button>
+            <button class="photos-btn" type="button" id="photos-next" aria-label="Следующее">›</button>
+            <span class="photos-counter" id="photos-counter">0 / 0</span>
+            <button class="photos-btn" type="button" id="photos-refresh" aria-label="Обновить">↻</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 8: SYSTEM (Raspberry Pi health & services) -->
       <section class="page" id="page-system">
         <div class="page-header">
           <h1 class="page-title" id="sys-title">Система · Raspberry Pi</h1>
@@ -2379,6 +2475,7 @@
       tasks: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>`,
       markets: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5-5 4 3 7-8"/><path d="M16 7h4v4"/></svg>`,
       smarthome: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="m13 11-2 4h3l-2 4"/></svg>`,
+      photos: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></svg>`,
       system: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="0.5"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/></svg>`,
       settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
     };
@@ -2411,6 +2508,7 @@
       { id: "tasks",    title: "Задачи",    icon: "tasks",    enabled: true },
       { id: "markets",   title: "Финансы",   icon: "markets",   enabled: true },
       { id: "smarthome", title: "Дом",       icon: "smarthome", enabled: true },
+      { id: "photos",    title: "Фото",      icon: "photos",    enabled: true },
       { id: "system",    title: "Система",   icon: "system",    enabled: true },
       { id: "settings",  title: "Настройки", icon: "settings",  enabled: true },
     ];
@@ -2540,6 +2638,8 @@
       if (pageId === "weather") { renderWeather(); renderWorldWeather(); }
       if (pageId === "tasks") renderTasks();
       if (pageId === "smarthome") { renderSmartHome(); fetchHome(); }
+      if (pageId === "photos") enterPhotosPage();
+      else leavePhotosPage();
       if (pageId === "system") { renderSystem(); fetchSystem(); }
       if (pageId === "settings") initSettingsDraft();
       if (location.hash !== `#${pageId}`) {
@@ -4720,6 +4820,9 @@
     let gtasksStatus = { has_client: false, has_token: false, configured: false, client_id_hint: "", auth_url: "", error: null };
     let gtasksLists = [];
     let gtasksMsg = "";
+    let gdriveStatus = { has_client: false, reused_client: false, has_token: false, configured: false, client_id_hint: "", auth_url: "", error: null };
+    let gdriveFolders = [];
+    let gdriveMsg = "";
     let draftCfg = null;
     let settingsDirty = false;
     let toastTimer = null;
@@ -4756,6 +4859,7 @@
           ensureWidget("tasks", "tasks", { provider: "local", google_tasklist_id: "@default", refresh_sec: 60, refresh_ms: 4000, home_limit: 4 }),
           ensureWidget("markets", "markets", { refresh_min: 10, highlight_pct: 2.5, range: "1d", sparkline: true, home_page_id: "core", pages: [] }),
           ensureWidget("homeassistant", "homeassistant", { refresh_sec: 15, tariff_pln_kwh: 0.97, fixed_monthly_pln: 32.0, entities: [], labels: {} }),
+          ensureWidget("photos", "photos", { provider: "google_drive", folder_id: "", interval_sec: 20, shuffle: true }),
         ],
       };
     }
@@ -4798,12 +4902,29 @@
       } catch (_) {}
     }
 
+    async function loadGdriveStatus() {
+      try {
+        const res = await fetch("/api/photos/google/status", { cache: "no-store" });
+        if (res.ok) {
+          gdriveStatus = await res.json();
+          if (gdriveStatus.configured && !gdriveFolders.length) {
+            try {
+              const lr = await fetch("/api/photos/google/folders", { cache: "no-store" });
+              if (lr.ok) { const ld = await lr.json(); gdriveFolders = ld.folders || []; }
+            } catch (_) {}
+          }
+          if (state.activePage === "settings") renderSettings();
+        }
+      } catch (_) {}
+    }
+
     function initSettingsDraft() {
       draftCfg = cloneConfigForDraft();
       markDirty(false);
       renderSettings();
       loadHaPublicSettings();
       loadGtasksStatus();
+      loadGdriveStatus();
     }
 
     function bindAutocomplete(inputEl, resultsEl, endpoint, renderRow, onPick) {
@@ -4855,6 +4976,7 @@
       const tasksW = draftWidget("tasks");
       const marketsW = draftWidget("markets");
       const haW = draftWidget("homeassistant");
+      const photosW = draftWidget("photos");
       haW.options.entities = Array.isArray(haW.options.entities) ? haW.options.entities : [];
       const haIsAuto = haW.options.entities.length === 0;
       const haAutoIds = (state.homeData?.entities || []).map((e) => e.entity_id);
@@ -5110,6 +5232,55 @@
           ` : ""}
         </div>
 
+        <!-- 8. Photos (Google Drive) -->
+        <div class="card s-card wide">
+          <div class="s-row">
+            <div>
+              <div class="s-title">Фото (Google Drive · только чтение)</div>
+              <div class="s-sub">Оригиналы остаются в Google Drive; на Pi кешируются лёгкие копии =w1280 (до 300 шт.). Токен хранится в data/google_drive_secrets.json (chmod 600).</div>
+            </div>
+            <span class="badge${gdriveStatus.configured ? " live" : ""}"><span class="badge-dot"></span><span>${gdriveStatus.configured ? "Подключено" : (gdriveStatus.has_client ? "Нужен код OAuth" : "Не настроено")}</span></span>
+          </div>
+          <div class="s-row">
+            <label class="s-label" style="display:flex;align-items:center;gap:8px;">Интервал (сек)
+              <input class="s-input num" id="s-photos-interval" type="number" min="5" max="300" value="${Number(photosW.options.interval_sec || 20)}" />
+            </label>
+            <label class="s-label" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="s-photos-shuffle"${photosW.options.shuffle !== false ? " checked" : ""} /> Случайный порядок
+            </label>
+          </div>
+          <div class="s-sub">В Google Cloud Console включите <strong>Google Drive API</strong> (в том же проекте — Client ID/Secret подтягиваются автоматически${gdriveStatus.reused_client ? " ✓" : ""}).</div>
+          ${!gdriveStatus.has_client ? `
+            <div class="s-row">
+              <input class="s-input" id="s-gd-cid" type="text" style="flex:1.2;min-width:200px;" placeholder="Client ID" />
+              <input class="s-input" id="s-gd-csec" type="password" style="flex:1;min-width:180px;" placeholder="Client Secret" />
+              <button type="button" class="s-btn" id="s-gd-save-creds">Сохранить ключи</button>
+            </div>
+          ` : ""}
+          <div class="s-row">
+            ${gdriveStatus.auth_url ? `<a class="s-btn" href="${esc(gdriveStatus.auth_url)}" target="_blank" rel="noopener" style="text-decoration:none;">Открыть вход Google Drive ↗</a>` : ""}
+            ${gdriveStatus.configured ? `<button type="button" class="s-btn danger" id="s-gd-disconnect">Отключить токен</button>` : ""}
+            ${gdriveMsg ? `<span class="s-sub">${esc(gdriveMsg)}</span>` : ""}
+          </div>
+          ${gdriveStatus.has_client && !gdriveStatus.configured ? `
+            <div class="s-row">
+              <input class="s-input" id="s-gd-code" type="text" style="flex:1;min-width:240px;" placeholder="Вставьте URL http://localhost/?...&code=... из браузера" />
+              <button type="button" class="s-btn primary" id="s-gd-exchange">Подключить</button>
+            </div>
+          ` : ""}
+          ${gdriveStatus.configured ? `
+            <div class="s-row">
+              <label class="s-label" style="display:flex;align-items:center;gap:8px;flex:1;min-width:240px;">Папка Google Drive
+                <select class="s-select" id="s-gd-folder" style="flex:1;">
+                  <option value="">— Выберите папку —</option>
+                  ${gdriveFolders.map((f) => `<option value="${esc(f.id)}"${photosW.options.folder_id === f.id ? " selected" : ""}>${esc(f.name)}</option>`).join("")}
+                </select>
+              </label>
+              <button type="button" class="s-btn" id="s-gd-reload-folders">Обновить папки</button>
+            </div>
+          ` : ""}
+        </div>
+
         <!-- 8. Markets -->
         <div class="card s-card wide">
           <div class="s-row">
@@ -5351,6 +5522,75 @@
           gtasksLists = data.lists || [];
           gtasksMsg = `Списков: ${gtasksLists.length}`;
         } catch (err) { gtasksMsg = err.message; }
+        renderSettings();
+      });
+
+      // Photos (Google Drive) bindings
+      const piEl = $("s-photos-interval");
+      if (piEl) piEl.addEventListener("input", (e) => {
+        photosW.options.interval_sec = Math.max(5, Math.min(300, parseInt(e.target.value, 10) || 20));
+        markDirty();
+      });
+      const psEl = $("s-photos-shuffle");
+      if (psEl) psEl.addEventListener("change", (e) => { photosW.options.shuffle = Boolean(e.target.checked); markDirty(); });
+      const gdSave = $("s-gd-save-creds");
+      if (gdSave) gdSave.addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/photos/google/credentials", {
+            method: "PUT", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ client_id: $("s-gd-cid").value.trim(), client_secret: $("s-gd-csec").value.trim() }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          gdriveStatus = data;
+          gdriveMsg = "Ключи сохранены — нажмите «Открыть вход Google Drive ↗»";
+        } catch (err) { gdriveMsg = err.message; showToast(err.message, "err"); }
+        renderSettings();
+      });
+      const gdEx = $("s-gd-exchange");
+      if (gdEx) gdEx.addEventListener("click", async () => {
+        const code = ($("s-gd-code")?.value || "").trim();
+        if (!code) { gdriveMsg = "Вставьте URL редиректа с code="; renderSettings(); return; }
+        gdriveMsg = "Авторизация…"; renderSettings();
+        try {
+          const res = await fetch("/api/photos/google/exchange", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          gdriveStatus = data.status || gdriveStatus;
+          gdriveFolders = data.folders || [];
+          gdriveMsg = `Подключено! Папок: ${gdriveFolders.length}. Выберите папку и нажмите «Сохранить».`;
+          showToast("Google Drive подключён", "ok");
+        } catch (err) { gdriveMsg = err.message; showToast(err.message, "err"); }
+        renderSettings();
+      });
+      const gdDisc = $("s-gd-disconnect");
+      if (gdDisc) gdDisc.addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/photos/google/disconnect", { method: "POST" });
+          gdriveStatus = await res.json();
+          gdriveFolders = [];
+          gdriveMsg = "Токен Google Drive удалён";
+        } catch (err) { gdriveMsg = err.message; }
+        renderSettings();
+      });
+      const gdFolder = $("s-gd-folder");
+      if (gdFolder) gdFolder.addEventListener("change", (e) => {
+        photosW.options.folder_id = e.target.value || "";
+        markDirty();
+      });
+      const gdReload = $("s-gd-reload-folders");
+      if (gdReload) gdReload.addEventListener("click", async () => {
+        gdriveMsg = "Загрузка папок…"; renderSettings();
+        try {
+          const res = await fetch("/api/photos/google/folders?refresh=1", { cache: "no-store" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          gdriveFolders = data.folders || [];
+          gdriveMsg = `Папок: ${gdriveFolders.length}`;
+        } catch (err) { gdriveMsg = err.message; }
         renderSettings();
       });
 
@@ -5770,6 +6010,97 @@
         renderSystem();
       } catch (_) {}
     }
+
+    /* ---------------- PHOTOS (pure Google Drive slideshow) ---------------- */
+    let photosItems = [];
+    let photosIdx = 0;
+    let photosPaused = false;
+    let photosIntervalSec = 20;
+    let photosTimer = null;
+    let photosCtrlTimer = null;
+    const photosPreload = new Image();
+
+    function showPhotosControlsTemporarily() {
+      const el = $("photos-controls");
+      if (!el || !photosItems.length) return;
+      el.classList.add("visible");
+      if (photosCtrlTimer) clearTimeout(photosCtrlTimer);
+      photosCtrlTimer = setTimeout(() => { el.classList.remove("visible"); }, 3500);
+    }
+
+    function renderCurrentPhoto() {
+      const img = $("photos-img");
+      const empty = $("photos-empty");
+      const ctr = $("photos-counter");
+      const tgl = $("photos-toggle");
+      if (!photosItems.length) {
+        img.style.display = "none";
+        empty.style.display = "flex";
+        $("photos-controls").classList.remove("visible");
+        ctr.textContent = "0 / 0";
+        return;
+      }
+      photosIdx = ((photosIdx % photosItems.length) + photosItems.length) % photosItems.length;
+      const cur = photosItems[photosIdx];
+      empty.style.display = "none";
+      img.style.display = "block";
+      img.src = cur.url;
+      ctr.textContent = `${photosIdx + 1} / ${photosItems.length}`;
+      tgl.textContent = photosPaused ? "▶" : "❚❚";
+      if (photosItems.length > 1) {
+        const nxt = photosItems[(photosIdx + 1) % photosItems.length];
+        photosPreload.src = nxt.url;
+      }
+    }
+
+    function restartPhotosTimer() {
+      if (photosTimer) { clearInterval(photosTimer); photosTimer = null; }
+      if (state.activePage !== "photos" || photosPaused || photosItems.length < 2) return;
+      photosTimer = setInterval(() => {
+        photosIdx += 1;
+        renderCurrentPhoto();
+      }, Math.max(5, photosIntervalSec) * 1000);
+    }
+
+    async function loadPhotos(force = false) {
+      try {
+        const res = await fetch(force ? "/api/photos?refresh=1" : "/api/photos", { cache: "no-store" });
+        if (!res.ok) return;
+        const d = await res.json();
+        photosIntervalSec = Number(d.interval_sec || 20);
+        photosItems = Array.isArray(d.items) ? d.items : [];
+        photosIdx = 0;
+        if (!photosItems.length) {
+          $("photos-empty-msg").textContent = d.error || (d.configured ? "В выбранной папке нет изображений." : "Подключите папку Google Drive в разделе Настройки → Фото.");
+        }
+        renderCurrentPhoto();
+        restartPhotosTimer();
+      } catch (_) {}
+    }
+
+    function enterPhotosPage() {
+      loadPhotos(false);
+    }
+    function leavePhotosPage() {
+      if (photosTimer) { clearInterval(photosTimer); photosTimer = null; }
+      if (photosCtrlTimer) { clearTimeout(photosCtrlTimer); photosCtrlTimer = null; }
+    }
+
+    $("photos-stage").addEventListener("click", (ev) => {
+      if (ev.target.closest(".photos-controls") || ev.target.closest("#photos-goto-settings")) return;
+      const el = $("photos-controls");
+      if (el.classList.contains("visible")) {
+        el.classList.remove("visible");
+        if (photosCtrlTimer) clearTimeout(photosCtrlTimer);
+      } else {
+        showPhotosControlsTemporarily();
+      }
+    });
+    $("photos-prev").addEventListener("click", () => { photosIdx -= 1; renderCurrentPhoto(); restartPhotosTimer(); showPhotosControlsTemporarily(); });
+    $("photos-next").addEventListener("click", () => { photosIdx += 1; renderCurrentPhoto(); restartPhotosTimer(); showPhotosControlsTemporarily(); });
+    $("photos-toggle").addEventListener("click", () => { photosPaused = !photosPaused; renderCurrentPhoto(); restartPhotosTimer(); showPhotosControlsTemporarily(); });
+    $("photos-refresh").addEventListener("click", () => { loadPhotos(true); showPhotosControlsTemporarily(); });
+    $("photos-goto-settings").addEventListener("click", () => switchPage("settings"));
 
     $("home-pi-badge").addEventListener("click", () => switchPage("system"));
     $("sys-refresh").addEventListener("click", () => fetchSystem(true));

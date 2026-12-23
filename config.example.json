@@ -21,6 +21,7 @@
     { "id": "tasks",    "title": "Задачи",    "icon": "tasks",    "enabled": true },
     { "id": "markets",   "title": "Финансы",   "icon": "markets",   "enabled": true },
     { "id": "smarthome", "title": "Дом",       "icon": "smarthome", "enabled": true },
+    { "id": "photos",    "title": "Фото",      "icon": "photos",    "enabled": true },
     { "id": "system",    "title": "Система",   "icon": "system",    "enabled": true },
     { "id": "settings",  "title": "Настройки", "icon": "settings",  "enabled": true }
   ],
@@ -134,6 +135,17 @@
         "fixed_monthly_pln": 32.0,
         "entities": [],
         "labels": {}
+      }
+    },
+    {
+      "id": "photos",
+      "type": "photos",
+      "enabled": true,
+      "options": {
+        "provider": "google_drive",
+        "folder_id": "",
+        "interval_sec": 20,
+        "shuffle": true
       }
     }
   ]

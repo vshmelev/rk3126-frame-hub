@@ -20,6 +20,7 @@ Serves:
   - /api/home/settings   GET, PUT (HA URL + write-only Long-Lived Access Token)
   - /api/home/call       POST (toggle light/switch, control valve/climate/cover)
   - /api/system          GET (Raspberry Pi temperature, resources, services & 24h chart)
+  - /api/photos/*        GET/PUT/POST (read-only Google Drive slideshow & cached previews)
   - /api/widgets/<id>    GET (unified widget data endpoint)
   - /api/health          GET
 
@@ -45,6 +46,7 @@ from widgets.google_tasks import GoogleTasksService
 from widgets.homeassistant import ENTITY_ID_RE, HomeAssistantService
 from widgets.location import LocationService
 from widgets.markets import MarketsService
+from widgets.photos import GoogleDrivePhotosService
 from widgets.radar import RadarService
 from widgets.system import SystemService
 from widgets.tasks import LocalTasksStore
@@ -59,6 +61,8 @@ MARKETS_CACHE_FILE = DATA_DIR / "markets_cache.json"
 HA_SECRETS_FILE = DATA_DIR / "ha_secrets.json"
 GOOGLE_TASKS_SECRETS_FILE = DATA_DIR / "google_tasks_secrets.json"
 GOOGLE_TASKS_CACHE_FILE = DATA_DIR / "google_tasks_cache.json"
+GOOGLE_DRIVE_SECRETS_FILE = DATA_DIR / "google_drive_secrets.json"
+PHOTOS_CACHE_DIR = DATA_DIR / "photos_cache"
 RADAR_STATS_FILE = DATA_DIR / "radar_stats.json"
 
 HOST = os.environ.get("FRAME_HUB_HOST", "0.0.0.0")
@@ -67,8 +71,8 @@ ENV_RADAR_KM = os.environ.get("FRAME_HUB_RADAR_KM")
 
 CONFIG_LOCK = threading.Lock()
 HM_RE = re.compile(r"^\d{2}:\d{2}$")
-ALLOWED_PAGE_IDS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "system", "settings")
-ALLOWED_PAGE_ICONS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "system", "settings")
+ALLOWED_PAGE_IDS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "photos", "system", "settings")
+ALLOWED_PAGE_ICONS = ("home", "radar", "weather", "tasks", "markets", "smarthome", "photos", "system", "settings")
 ALLOWED_SCR_IDS = ("day_gainers", "day_losers", "most_actives")
 UA = "Mozilla/5.0 (compatible; rk3126-frame-hub/1.0)"
 
@@ -94,6 +98,7 @@ def load_hub_config() -> dict[str, Any]:
             {"id": "tasks", "title": "Задачи", "icon": "tasks", "enabled": True},
             {"id": "markets", "title": "Финансы", "icon": "markets", "enabled": True},
             {"id": "smarthome", "title": "Дом", "icon": "smarthome", "enabled": True},
+            {"id": "photos", "title": "Фото", "icon": "photos", "enabled": True},
             {"id": "system", "title": "Система", "icon": "system", "enabled": True},
             {"id": "settings", "title": "Настройки", "icon": "settings", "enabled": True},
         ],
@@ -379,6 +384,19 @@ def validate_and_normalize_config(raw: dict[str, Any], current: dict[str, Any]) 
                 },
             })
 
+        elif wtype == "photos":
+            widgets.append({
+                "id": wid,
+                "type": "photos",
+                "enabled": enabled,
+                "options": {
+                    "provider": "google_drive",
+                    "folder_id": str(opts.get("folder_id") or "").strip(),
+                    "interval_sec": _clamp_int(opts.get("interval_sec", 20), 5, 300, 20),
+                    "shuffle": bool(opts.get("shuffle", True)),
+                },
+            })
+
     return {
         "layout": {
             "default_page": default_page,
@@ -479,6 +497,11 @@ GOOGLE_TASKS_SERVICE = GoogleTasksService(GOOGLE_TASKS_SECRETS_FILE, GOOGLE_TASK
 RADAR_SERVICE = RadarService(LOCATION_SERVICE, stats_file=RADAR_STATS_FILE)
 MARKETS_SERVICE = MarketsService(MARKETS_CACHE_FILE)
 HA_SERVICE = HomeAssistantService(HA_SECRETS_FILE)
+PHOTOS_SERVICE = GoogleDrivePhotosService(
+    GOOGLE_DRIVE_SECRETS_FILE,
+    PHOTOS_CACHE_DIR,
+    tasks_secrets_file=GOOGLE_TASKS_SECRETS_FILE,
+)
 SYSTEM_SERVICE = SystemService()
 
 
@@ -518,15 +541,15 @@ class HubHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args: Any) -> None:
-        if args and any(p in str(args[0]) for p in ("/api/radar", "/api/tasks", "/api/markets", "/api/home", "/api/system", "/api/widgets")):
+        if args and any(p in str(args[0]) for p in ("/api/radar", "/api/tasks", "/api/markets", "/api/home", "/api/photos", "/api/system", "/api/widgets")):
             return
         super().log_message(format, *args)
 
-    def _send_bytes(self, status: int, body: bytes, content_type: str) -> None:
+    def _send_bytes(self, status: int, body: bytes, content_type: str, cache_control: str = "no-store") -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         if self.command != "HEAD":
@@ -664,6 +687,43 @@ class HubHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, SYSTEM_SERVICE.get_snapshot(force=force))
             return
 
+        if path == "/api/photos/google/status":
+            self._send_json(HTTPStatus.OK, PHOTOS_SERVICE.get_public_status())
+            return
+
+        if path == "/api/photos/google/folders":
+            try:
+                force = (qs.get("refresh") or [""])[0] in ("1", "true")
+                self._send_json(HTTPStatus.OK, {"folders": PHOTOS_SERVICE.list_folders(force=force)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc), "folders": []})
+            return
+
+        if path.startswith("/api/photos/image/"):
+            fid = path.split("/api/photos/image/", 1)[1].strip("/")
+            img = PHOTOS_SERVICE.get_image_bytes(fid)
+            if img is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Image not found"})
+                return
+            data, ct = img
+            self._send_bytes(HTTPStatus.OK, data, ct, cache_control="public, max-age=86400")
+            return
+
+        if path == "/api/photos":
+            cfg = load_hub_config()
+            w = find_widget(cfg, widget_type="photos")
+            opts = (w or {}).get("options") or {}
+            force = (qs.get("refresh") or [""])[0] in ("1", "true")
+            res = PHOTOS_SERVICE.list_photos(
+                str(opts.get("folder_id") or ""),
+                shuffle=bool(opts.get("shuffle", True)),
+                force=force,
+            )
+            res["interval_sec"] = int(opts.get("interval_sec", 20) or 20)
+            res["shuffle"] = bool(opts.get("shuffle", True))
+            self._send_json(HTTPStatus.OK, res)
+            return
+
         if path.startswith("/api/widgets/"):
             widget_id = path.split("/api/widgets/", 1)[1].strip("/")
             cfg = load_hub_config()
@@ -760,6 +820,20 @@ class HubHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid request: {exc}"})
             return
 
+        if path == "/api/photos/google/credentials":
+            try:
+                body = self._read_json_body()
+                st = PHOTOS_SERVICE.save_credentials(
+                    client_id=str(body.get("client_id", "")),
+                    client_secret=str(body.get("client_secret", "")),
+                )
+                self._send_json(HTTPStatus.OK, st)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid request: {exc}"})
+            return
+
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
     def do_POST(self) -> None:
@@ -781,6 +855,24 @@ class HubHandler(BaseHTTPRequestHandler):
                 body = self._read_json_body()
                 st = GOOGLE_TASKS_SERVICE.disconnect(remove_client=bool(body.get("remove_client", False)))
                 self._send_json(HTTPStatus.OK, st)
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if path == "/api/photos/google/exchange":
+            try:
+                body = self._read_json_body()
+                res = PHOTOS_SERVICE.exchange_code(str(body.get("code", "")))
+                self._send_json(HTTPStatus.OK, res)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+
+        if path == "/api/photos/google/disconnect":
+            try:
+                self._send_json(HTTPStatus.OK, PHOTOS_SERVICE.disconnect())
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
