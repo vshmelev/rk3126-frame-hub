@@ -27,8 +27,10 @@ DEFAULT_REDIRECT_URI = "http://localhost"
 
 FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,128}$")
 MAX_CACHE_FILES = 300
-MAX_LIST_FILES = 200
+MAX_LIST_FILES = 300
+MAX_SCAN_FOLDERS = 60
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
+SKIP_FOLDER_NAMES = {"node_modules", "__pycache__", "venv", ".venv", "dist", "build", "target"}
 
 
 FOLDER_URL_RE = re.compile(r"/folders/([A-Za-z0-9_-]{6,128})")
@@ -88,9 +90,8 @@ class GoogleDrivePhotosService:
         self._access_exp_ts: float = 0.0
         self._folders_ts: float = 0.0
         self._folders_cache: list[dict[str, str]] | None = None
-        self._list_ts: float = 0.0
-        self._list_folder: str = ""
-        self._list_items: list[dict[str, Any]] = []
+        self._folder_names: dict[str, str] = {"root": "Мой диск"}
+        self._scan_cache: dict[tuple[str, bool], tuple[float, dict[str, Any]]] = {}
         self._thumb_map: dict[str, str] = {}
         self._last_error: str | None = None
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -244,7 +245,7 @@ class GoogleDrivePhotosService:
             self._access_exp_ts = time.time() + float(tok.get("expires_in") or 3500) - 60.0
             self._last_error = None
             self._folders_ts = 0.0
-            self._list_ts = 0.0
+            self._scan_cache.clear()
         folders = self.list_folders(force=True)
         return {"ok": True, "status": self.get_public_status(), "folders": folders}
 
@@ -256,9 +257,8 @@ class GoogleDrivePhotosService:
             self._access_token = None
             self._access_exp_ts = 0.0
             self._folders_cache = None
-            self._list_items = []
+            self._scan_cache.clear()
             self._thumb_map = {}
-            self._list_ts = 0.0
             self._last_error = None
         return self.get_public_status()
 
@@ -355,66 +355,230 @@ class GoogleDrivePhotosService:
         with self._lock:
             self._folders_cache = out
             self._folders_ts = now
+            for item in out:
+                self._folder_names[item["id"]] = item["name"].removesuffix(" (общая)")
         return list(out)
+
+    def _get_folder_name(self, fid: str) -> str:
+        if fid == "root":
+            return "Мой диск"
+        with self._lock:
+            cached = self._folder_names.get(fid)
+        if cached:
+            return cached
+        try:
+            meta = self._api_get(f"/files/{urllib.parse.quote(fid, safe='')}?fields=id,name")
+            name = str(meta.get("name") or "Папка").strip() or "Папка"
+            with self._lock:
+                self._folder_names[fid] = name
+            return name
+        except Exception:
+            return "Папка"
+
+    def _query_children_folders(self, parent_ids: list[str]) -> list[dict[str, str]]:
+        out: list[dict[str, str]] = []
+        for i in range(0, len(parent_ids), 15):
+            chunk = parent_ids[i : i + 15]
+            cond = " or ".join(f"'{pid}' in parents" for pid in chunk)
+            q_raw = f"({cond}) and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            q = urllib.parse.quote(q_raw, safe="")
+            page_token = ""
+            for _ in range(5):
+                tok = f"&pageToken={urllib.parse.quote(page_token, safe='')}" if page_token else ""
+                d = self._api_get(f"/files?q={q}&fields=nextPageToken,files(id,name)&pageSize=200{tok}")
+                for f in (d.get("files") or []):
+                    fid = str(f.get("id") or "").strip()
+                    name = str(f.get("name") or "Папка").strip()
+                    if not fid or not FILE_ID_RE.match(fid):
+                        continue
+                    if name.startswith(".") or name.lower() in SKIP_FOLDER_NAMES:
+                        continue
+                    out.append({"id": fid, "name": name})
+                page_token = str(d.get("nextPageToken") or "").strip()
+                if not page_token:
+                    break
+        out.sort(key=lambda x: x["name"].lower())
+        return out
+
+    def _query_images_in_parents(self, parent_ids: list[str]) -> tuple[list[dict[str, Any]], dict[str, str], bool]:
+        items: list[dict[str, Any]] = []
+        thumbs: dict[str, str] = {}
+        seen: set[str] = set()
+        truncated = False
+        fields = urllib.parse.quote("nextPageToken,files(id,name,mimeType,thumbnailLink)", safe="")
+        for i in range(0, len(parent_ids), 15):
+            if len(items) >= MAX_LIST_FILES:
+                truncated = True
+                break
+            chunk = parent_ids[i : i + 15]
+            cond = " or ".join(f"'{pid}' in parents" for pid in chunk)
+            q = urllib.parse.quote(f"({cond}) and mimeType contains 'image/' and trashed = false", safe="")
+            page_token = ""
+            for _ in range(6):
+                remaining = MAX_LIST_FILES - len(items)
+                if remaining <= 0:
+                    truncated = True
+                    break
+                tok = f"&pageToken={urllib.parse.quote(page_token, safe='')}" if page_token else ""
+                page_sz = min(100, remaining)
+                d = self._api_get(f"/files?q={q}&fields={fields}&pageSize={page_sz}{tok}")
+                for f in (d.get("files") or []):
+                    img_id = str(f.get("id") or "").strip()
+                    if not img_id or img_id in seen or not FILE_ID_RE.match(img_id):
+                        continue
+                    seen.add(img_id)
+                    tl = _hi_res_thumb(str(f.get("thumbnailLink") or ""), 1280)
+                    if tl:
+                        thumbs[img_id] = tl
+                    items.append({
+                        "id": img_id,
+                        "name": str(f.get("name") or ""),
+                        "url": f"/api/photos/image/{img_id}",
+                    })
+                    if len(items) >= MAX_LIST_FILES:
+                        truncated = True
+                        break
+                page_token = str(d.get("nextPageToken") or "").strip()
+                if not page_token or truncated:
+                    break
+        return items, thumbs, truncated
 
     def list_photos(
         self,
         folder_id: str,
         *,
+        recursive: bool = True,
         shuffle: bool = True,
         force: bool = False,
     ) -> dict[str, Any]:
         fid = _normalize_folder_id(folder_id)
         if not self.is_configured():
-            return {"configured": False, "folder_id": fid, "items": [], "error": None}
+            return {"configured": False, "folder_id": fid, "folder_name": "", "recursive": recursive, "subfolders": [], "items": [], "error": None}
         if not fid:
-            return {"configured": True, "folder_id": "", "items": [], "error": "Выберите папку Google Drive в Настройках"}
+            return {"configured": True, "folder_id": "", "folder_name": "", "recursive": recursive, "subfolders": [], "items": [], "error": "Выберите папку Google Drive в Настройках"}
 
+        cache_key = (fid, bool(recursive))
         now = time.time()
         with self._lock:
-            if not force and self._list_folder == fid and (now - self._list_ts) < 600.0 and self._list_items:
-                items = list(self._list_items)
+            hit = self._scan_cache.get(cache_key)
+            if not force and hit is not None and (now - hit[0]) < 600.0:
+                payload = hit[1]
+                items = list(payload["items"])
                 if shuffle:
                     random.shuffle(items)
-                return {"configured": True, "folder_id": fid, "items": items, "count": len(items), "error": self._last_error}
+                return {
+                    "configured": True,
+                    "folder_id": fid,
+                    "folder_name": payload["folder_name"],
+                    "recursive": bool(recursive),
+                    "subfolders": list(payload["subfolders"]),
+                    "scanned_folders": payload["scanned_folders"],
+                    "truncated": payload["truncated"],
+                    "items": items,
+                    "count": len(items),
+                    "error": self._last_error,
+                }
 
         try:
-            q = urllib.parse.quote(
-                f"'{fid}' in parents and mimeType contains 'image/' and trashed = false",
-                safe="",
-            )
-            fields = urllib.parse.quote("files(id,name,mimeType,thumbnailLink,modifiedTime)", safe="")
-            d = self._api_get(f"/files?q={q}&fields={fields}&pageSize={MAX_LIST_FILES}&orderBy=name")
-            items: list[dict[str, Any]] = []
-            thumbs: dict[str, str] = {}
-            for f in (d.get("files") or []):
-                img_id = str(f.get("id") or "").strip()
-                if not img_id or not FILE_ID_RE.match(img_id):
-                    continue
-                tl = _hi_res_thumb(str(f.get("thumbnailLink") or ""), 1280)
-                if tl:
-                    thumbs[img_id] = tl
-                items.append({
-                    "id": img_id,
-                    "name": str(f.get("name") or ""),
-                    "url": f"/api/photos/image/{img_id}",
-                })
+            folder_name = self._get_folder_name(fid)
+            direct_subfolders = self._query_children_folders([fid])
             with self._lock:
-                self._list_folder = fid
-                self._list_items = items
+                for sf in direct_subfolders:
+                    self._folder_names[sf["id"]] = sf["name"]
+
+            scan_ids = [fid]
+            truncated = False
+            if recursive and direct_subfolders:
+                seen_f = {fid}
+                frontier = []
+                for sf in direct_subfolders:
+                    if sf["id"] not in seen_f and len(scan_ids) < MAX_SCAN_FOLDERS:
+                        seen_f.add(sf["id"])
+                        scan_ids.append(sf["id"])
+                        frontier.append(sf["id"])
+                if len(direct_subfolders) > len(frontier):
+                    truncated = True
+                while frontier and len(scan_ids) < MAX_SCAN_FOLDERS:
+                    children = self._query_children_folders(frontier)
+                    next_frontier = []
+                    for ch in children:
+                        if ch["id"] in seen_f:
+                            continue
+                        if len(scan_ids) >= MAX_SCAN_FOLDERS:
+                            truncated = True
+                            break
+                        seen_f.add(ch["id"])
+                        scan_ids.append(ch["id"])
+                        next_frontier.append(ch["id"])
+                    frontier = next_frontier
+                if frontier:
+                    truncated = True
+
+            items, thumbs, img_truncated = self._query_images_in_parents(scan_ids)
+            truncated = truncated or img_truncated
+
+            payload = {
+                "folder_name": folder_name,
+                "subfolders": direct_subfolders,
+                "scanned_folders": len(scan_ids),
+                "truncated": truncated,
+                "items": items,
+            }
+            with self._lock:
+                self._scan_cache[cache_key] = (time.time(), payload)
                 self._thumb_map.update(thumbs)
-                self._list_ts = time.time()
                 self._last_error = None
-            out = list(items)
+
+            out_items = list(items)
             if shuffle:
-                random.shuffle(out)
-            return {"configured": True, "folder_id": fid, "items": out, "count": len(out), "error": None}
+                random.shuffle(out_items)
+            return {
+                "configured": True,
+                "folder_id": fid,
+                "folder_name": folder_name,
+                "recursive": bool(recursive),
+                "subfolders": list(direct_subfolders),
+                "scanned_folders": len(scan_ids),
+                "truncated": truncated,
+                "items": out_items,
+                "count": len(out_items),
+                "error": None,
+            }
         except Exception as exc:
             err = str(exc)
             with self._lock:
                 self._last_error = err
-                cached = list(self._list_items) if self._list_folder == fid else []
-            return {"configured": True, "folder_id": fid, "items": cached, "count": len(cached), "stale": bool(cached), "error": err}
+                hit = self._scan_cache.get(cache_key)
+                cached = hit[1] if hit is not None else None
+            if cached:
+                out_items = list(cached["items"])
+                if shuffle:
+                    random.shuffle(out_items)
+                return {
+                    "configured": True,
+                    "folder_id": fid,
+                    "folder_name": cached["folder_name"],
+                    "recursive": bool(recursive),
+                    "subfolders": list(cached["subfolders"]),
+                    "scanned_folders": cached["scanned_folders"],
+                    "truncated": cached["truncated"],
+                    "items": out_items,
+                    "count": len(out_items),
+                    "stale": True,
+                    "error": err,
+                }
+            return {
+                "configured": True,
+                "folder_id": fid,
+                "folder_name": "",
+                "recursive": bool(recursive),
+                "subfolders": [],
+                "scanned_folders": 0,
+                "truncated": False,
+                "items": [],
+                "count": 0,
+                "error": err,
+            }
 
     def _prune_cache(self) -> None:
         try:

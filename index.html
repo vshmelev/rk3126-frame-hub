@@ -1570,6 +1570,107 @@
       min-width: 48px;
       text-align: center;
     }
+    .photos-folder-btn {
+      font: inherit;
+      height: 36px;
+      max-width: 210px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-size: 0.82rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .photos-folder-btn.active { background: rgba(108, 180, 255, 0.24); border-color: rgba(108, 180, 255, 0.45); }
+    .photos-drawer {
+      position: absolute;
+      left: 50%;
+      bottom: 72px;
+      transform: translateX(-50%);
+      width: min(440px, calc(100% - 28px));
+      max-height: min(62vh, 420px);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 16px;
+      background: rgba(10, 14, 24, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #fff;
+      z-index: 6;
+      cursor: default;
+    }
+    .photos-drawer.open { display: flex; }
+    .photos-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .photos-crumbs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      font-size: 0.82rem;
+      min-width: 0;
+    }
+    .photos-crumb {
+      font: inherit;
+      background: none;
+      border: none;
+      color: var(--accent);
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .photos-crumb.current { color: #fff; font-weight: 600; cursor: default; }
+    .photos-drawer-opts {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .photos-drawer-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow-y: auto;
+      min-height: 0;
+      max-height: 280px;
+    }
+    .photos-fitem {
+      font: inherit;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.05);
+      color: #fff;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .photos-fitem:hover { background: rgba(255, 255, 255, 0.11); }
+    .photos-fitem.back { color: var(--text-secondary); background: rgba(255, 255, 255, 0.03); }
     @media (max-width: 900px) {
       .photos-stage { min-height: calc(100vh - 98px); border-radius: 14px; }
     }
@@ -2365,15 +2466,32 @@
         <div class="photos-stage" id="photos-stage">
           <img class="photos-img" id="photos-img" alt="" style="display:none;" />
           <div class="photos-empty" id="photos-empty">
-            <div style="font-size:1.1rem;font-weight:600;color:var(--text-primary);">Фото не подключены</div>
+            <div style="font-size:1.1rem;font-weight:600;color:var(--text-primary);" id="photos-empty-title">Фото не подключены</div>
             <div class="s-sub" id="photos-empty-msg">Подключите папку Google Drive в разделе Настройки → Фото.</div>
-            <button class="s-btn primary" type="button" id="photos-goto-settings">Открыть Настройки</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+              <button class="s-btn" type="button" id="photos-empty-browse" style="display:none;">Выбрать подпапку</button>
+              <button class="s-btn primary" type="button" id="photos-goto-settings">Открыть Настройки</button>
+            </div>
+          </div>
+          <div class="photos-drawer" id="photos-drawer">
+            <div class="photos-drawer-head">
+              <div class="photos-crumbs" id="photos-crumbs"></div>
+              <button class="photos-btn" type="button" id="photos-drawer-close" aria-label="Закрыть" style="width:30px;height:30px;font-size:0.9rem;">✕</button>
+            </div>
+            <div class="photos-drawer-opts">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#fff;">
+                <input type="checkbox" id="photos-recursive" checked /> Включая подпапки
+              </label>
+              <span id="photos-scan-meta"></span>
+            </div>
+            <div class="photos-drawer-list" id="photos-drawer-list"></div>
           </div>
           <div class="photos-controls" id="photos-controls">
             <button class="photos-btn" type="button" id="photos-prev" aria-label="Предыдущее">‹</button>
             <button class="photos-btn" type="button" id="photos-toggle" aria-label="Пауза">❚❚</button>
             <button class="photos-btn" type="button" id="photos-next" aria-label="Следующее">›</button>
             <span class="photos-counter" id="photos-counter">0 / 0</span>
+            <button class="photos-folder-btn" type="button" id="photos-folder-btn" title="Выбрать подпапку" style="display:none;"><span>📁</span><span id="photos-folder-label" style="overflow:hidden;text-overflow:ellipsis;">Папка</span></button>
             <button class="photos-btn" type="button" id="photos-refresh" aria-label="Обновить">↻</button>
           </div>
         </div>
@@ -5872,20 +5990,140 @@
     } catch (_) {}
 
     /* ---------------- PHOTOS (pure Google Drive slideshow) ---------------- */
+    const PHOTOS_NAV_KEY = "frame_hub_photos_nav_v1";
     let photosItems = [];
     let photosIdx = 0;
     let photosPaused = false;
     let photosIntervalSec = 20;
     let photosTimer = null;
     let photosCtrlTimer = null;
+    let photosBaseFolderId = "";
+    let photosActiveFolderId = "";
+    let photosPath = []; // [{id, name}] starting from Settings base folder
+    let photosSubfolders = [];
+    let photosRecursive = true;
+    let photosScannedFolders = 0;
+    let photosTruncated = false;
+    let photosDrawerOpen = false;
+    let photosConfigured = false;
+    let photosLoading = false;
     const photosPreload = new Image();
+
+    function savePhotosNav() {
+      try {
+        localStorage.setItem(PHOTOS_NAV_KEY, JSON.stringify({
+          base: photosBaseFolderId,
+          path: photosPath,
+          recursive: photosRecursive,
+        }));
+      } catch (_) {}
+    }
+
+    function restorePhotosNav() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(PHOTOS_NAV_KEY) || "null");
+        if (!raw) return null;
+        return raw;
+      } catch (_) { return null; }
+    }
 
     function showPhotosControlsTemporarily() {
       const el = $("photos-controls");
-      if (!el || !photosItems.length) return;
+      if (!el || (!photosItems.length && !photosConfigured)) return;
       el.classList.add("visible");
       if (photosCtrlTimer) clearTimeout(photosCtrlTimer);
-      photosCtrlTimer = setTimeout(() => { el.classList.remove("visible"); }, 3500);
+      if (!photosDrawerOpen) {
+        photosCtrlTimer = setTimeout(() => {
+          if (!photosDrawerOpen) el.classList.remove("visible");
+        }, 3500);
+      }
+    }
+
+    function setPhotosDrawer(open) {
+      photosDrawerOpen = !!open;
+      const dr = $("photos-drawer");
+      const btn = $("photos-folder-btn");
+      if (dr) dr.classList.toggle("open", photosDrawerOpen);
+      if (btn) btn.classList.toggle("active", photosDrawerOpen);
+      if (photosDrawerOpen) {
+        renderPhotosDrawer();
+        if (photosCtrlTimer) { clearTimeout(photosCtrlTimer); photosCtrlTimer = null; }
+        $("photos-controls").classList.add("visible");
+      } else {
+        showPhotosControlsTemporarily();
+      }
+    }
+
+    function renderPhotosDrawer() {
+      const crumbsEl = $("photos-crumbs");
+      const listEl = $("photos-drawer-list");
+      const metaEl = $("photos-scan-meta");
+      const recEl = $("photos-recursive");
+      const fBtn = $("photos-folder-btn");
+      const fLbl = $("photos-folder-label");
+      if (recEl) recEl.checked = photosRecursive;
+
+      const cur = photosPath[photosPath.length - 1];
+      if (fBtn) fBtn.style.display = photosConfigured ? "inline-flex" : "none";
+      if (fLbl) fLbl.textContent = cur?.name || "Папка";
+
+      if (metaEl) {
+        if (photosLoading) metaEl.textContent = "Загрузка…";
+        else if (photosRecursive && photosScannedFolders > 1) metaEl.textContent = `${photosItems.length} фото · ${photosScannedFolders} пап.${photosTruncated ? " (лимит)" : ""}`;
+        else metaEl.textContent = `${photosItems.length} фото${photosTruncated ? " (лимит)" : ""}`;
+      }
+
+      if (crumbsEl) {
+        crumbsEl.innerHTML = photosPath.map((c, idx) => {
+          const isCur = idx === photosPath.length - 1;
+          const sep = idx > 0 ? `<span style="color:var(--text-muted);">/</span>` : "";
+          return isCur
+            ? `${sep}<span class="photos-crumb current" title="${esc(c.name)}">${esc(c.name)}</span>`
+            : `${sep}<button type="button" class="photos-crumb" data-crumb-idx="${idx}" title="${esc(c.name)}">${esc(c.name)}</button>`;
+        }).join("");
+        crumbsEl.querySelectorAll("[data-crumb-idx]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const idx = parseInt(b.getAttribute("data-crumb-idx"), 10);
+            if (!Number.isFinite(idx) || idx < 0) return;
+            photosPath = photosPath.slice(0, idx + 1);
+            photosActiveFolderId = photosPath[photosPath.length - 1].id;
+            savePhotosNav();
+            loadPhotos(false);
+          });
+        });
+      }
+
+      if (listEl) {
+        const rows = [];
+        if (photosPath.length > 1) {
+          rows.push(`<button type="button" class="photos-fitem back" data-nav-up="1">← Наверх (${esc(photosPath[photosPath.length - 2].name)})</button>`);
+        }
+        photosSubfolders.forEach((sf) => {
+          rows.push(`<button type="button" class="photos-fitem" data-sub-id="${esc(sf.id)}" data-sub-name="${esc(sf.name)}"><span>📁</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(sf.name)}</span></button>`);
+        });
+        if (!photosSubfolders.length) {
+          rows.push(`<div class="s-sub" style="padding:8px 4px;">В этой папке нет подпапок.</div>`);
+        }
+        listEl.innerHTML = rows.join("");
+        const upBtn = listEl.querySelector("[data-nav-up]");
+        if (upBtn) upBtn.addEventListener("click", () => {
+          if (photosPath.length <= 1) return;
+          photosPath = photosPath.slice(0, -1);
+          photosActiveFolderId = photosPath[photosPath.length - 1].id;
+          savePhotosNav();
+          loadPhotos(false);
+        });
+        listEl.querySelectorAll("[data-sub-id]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const id = b.getAttribute("data-sub-id");
+            const name = b.getAttribute("data-sub-name") || "Папка";
+            photosPath = [...photosPath, { id, name }];
+            photosActiveFolderId = id;
+            savePhotosNav();
+            loadPhotos(false);
+          });
+        });
+      }
     }
 
     function renderCurrentPhoto() {
@@ -5893,10 +6131,12 @@
       const empty = $("photos-empty");
       const ctr = $("photos-counter");
       const tgl = $("photos-toggle");
+      const emptyBrowse = $("photos-empty-browse");
       if (!photosItems.length) {
         img.style.display = "none";
         empty.style.display = "flex";
-        $("photos-controls").classList.remove("visible");
+        if (emptyBrowse) emptyBrowse.style.display = (photosConfigured && (photosSubfolders.length || photosPath.length > 1)) ? "inline-flex" : "none";
+        if (!photosDrawerOpen) $("photos-controls").classList.remove("visible");
         ctr.textContent = "0 / 0";
         return;
       }
@@ -5923,19 +6163,65 @@
     }
 
     async function loadPhotos(force = false) {
+      photosLoading = true;
+      renderPhotosDrawer();
       try {
-        const res = await fetch(force ? "/api/photos?refresh=1" : "/api/photos", { cache: "no-store" });
+        const saved = restorePhotosNav();
+        if (!photosPath.length && saved) {
+          photosRecursive = saved.recursive !== false;
+        }
+        const cfgBase = (state.config?.widgets || []).find((w) => w.type === "photos")?.options?.folder_id || "";
+        if (cfgBase && saved && saved.base === cfgBase && Array.isArray(saved.path) && saved.path.length && !photosPath.length) {
+          photosBaseFolderId = cfgBase;
+          photosPath = saved.path;
+          photosActiveFolderId = photosPath[photosPath.length - 1].id || cfgBase;
+        } else if (cfgBase && photosBaseFolderId && photosBaseFolderId !== cfgBase) {
+          // Base folder changed in Settings — reset navigation
+          photosBaseFolderId = cfgBase;
+          photosPath = [];
+          photosActiveFolderId = cfgBase;
+        }
+
+        const qs = new URLSearchParams();
+        if (photosActiveFolderId) qs.set("folder", photosActiveFolderId);
+        qs.set("recursive", photosRecursive ? "1" : "0");
+        if (force) qs.set("refresh", "1");
+
+        const res = await fetch(`/api/photos?${qs.toString()}`, { cache: "no-store" });
         if (!res.ok) return;
         const d = await res.json();
+        photosConfigured = !!d.configured;
         photosIntervalSec = Number(d.interval_sec || 20);
+        photosBaseFolderId = d.base_folder_id || photosBaseFolderId;
+        photosActiveFolderId = d.folder_id || photosBaseFolderId;
+        photosSubfolders = Array.isArray(d.subfolders) ? d.subfolders : [];
+        photosScannedFolders = Number(d.scanned_folders || 0);
+        photosTruncated = !!d.truncated;
+
+        // Ensure saved nav matches server base folder
+        if (saved && saved.base && photosBaseFolderId && saved.base !== photosBaseFolderId && photosPath.length && photosPath[0].id !== photosBaseFolderId) {
+          photosPath = [];
+        }
+        if (!photosPath.length && photosActiveFolderId) {
+          photosPath = [{ id: photosActiveFolderId, name: d.folder_name || "Папка" }];
+        } else if (photosPath.length && d.folder_name) {
+          photosPath[photosPath.length - 1].name = d.folder_name;
+        }
+        if (photosBaseFolderId) savePhotosNav();
+
         photosItems = Array.isArray(d.items) ? d.items : [];
         photosIdx = 0;
         if (!photosItems.length) {
-          $("photos-empty-msg").textContent = d.error || (d.configured ? "В выбранной папке нет изображений." : "Подключите папку Google Drive в разделе Настройки → Фото.");
+          $("photos-empty-title").textContent = photosConfigured ? "Нет изображений" : "Фото не подключены";
+          $("photos-empty-msg").textContent = d.error || (photosConfigured
+            ? (photosSubfolders.length ? "В этой папке нет фото — выберите подпапку." : "В выбранной папке нет изображений.")
+            : "Подключите папку Google Drive в разделе Настройки → Фото.");
         }
         renderCurrentPhoto();
         restartPhotosTimer();
       } catch (_) {}
+      photosLoading = false;
+      renderPhotosDrawer();
     }
 
     function enterPhotosPage() {
@@ -5944,6 +6230,9 @@
     function leavePhotosPage() {
       if (photosTimer) { clearInterval(photosTimer); photosTimer = null; }
       if (photosCtrlTimer) { clearTimeout(photosCtrlTimer); photosCtrlTimer = null; }
+      photosDrawerOpen = false;
+      const dr = $("photos-drawer");
+      if (dr) dr.classList.remove("open");
     }
 
     renderNavRail();
@@ -6111,7 +6400,11 @@
     }
 
     $("photos-stage").addEventListener("click", (ev) => {
-      if (ev.target.closest(".photos-controls") || ev.target.closest("#photos-goto-settings")) return;
+      if (ev.target.closest(".photos-controls") || ev.target.closest(".photos-drawer") || ev.target.closest("#photos-goto-settings") || ev.target.closest("#photos-empty-browse")) return;
+      if (photosDrawerOpen) {
+        setPhotosDrawer(false);
+        return;
+      }
       const el = $("photos-controls");
       if (el.classList.contains("visible")) {
         el.classList.remove("visible");
@@ -6124,6 +6417,14 @@
     $("photos-next").addEventListener("click", () => { photosIdx += 1; renderCurrentPhoto(); restartPhotosTimer(); showPhotosControlsTemporarily(); });
     $("photos-toggle").addEventListener("click", () => { photosPaused = !photosPaused; renderCurrentPhoto(); restartPhotosTimer(); showPhotosControlsTemporarily(); });
     $("photos-refresh").addEventListener("click", () => { loadPhotos(true); showPhotosControlsTemporarily(); });
+    $("photos-folder-btn").addEventListener("click", () => setPhotosDrawer(!photosDrawerOpen));
+    $("photos-drawer-close").addEventListener("click", () => setPhotosDrawer(false));
+    $("photos-empty-browse").addEventListener("click", () => setPhotosDrawer(true));
+    $("photos-recursive").addEventListener("change", (e) => {
+      photosRecursive = !!e.target.checked;
+      savePhotosNav();
+      loadPhotos(false);
+    });
     $("photos-goto-settings").addEventListener("click", () => switchPage("settings"));
 
     $("home-pi-badge").addEventListener("click", () => switchPage("system"));

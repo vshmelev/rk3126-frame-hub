@@ -713,12 +713,18 @@ class HubHandler(BaseHTTPRequestHandler):
             cfg = load_hub_config()
             w = find_widget(cfg, widget_type="photos")
             opts = (w or {}).get("options") or {}
+            base_folder = str(opts.get("folder_id") or "")
+            req_folder = (qs.get("folder") or [""])[0].strip()
+            rec_raw = (qs.get("recursive") or ["1"])[0].strip().lower()
+            recursive = rec_raw not in ("0", "false", "no")
             force = (qs.get("refresh") or [""])[0] in ("1", "true")
             res = PHOTOS_SERVICE.list_photos(
-                str(opts.get("folder_id") or ""),
+                req_folder or base_folder,
+                recursive=recursive,
                 shuffle=bool(opts.get("shuffle", True)),
                 force=force,
             )
+            res["base_folder_id"] = base_folder
             res["interval_sec"] = int(opts.get("interval_sec", 20) or 20)
             res["shuffle"] = bool(opts.get("shuffle", True))
             self._send_json(HTTPStatus.OK, res)
