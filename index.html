@@ -438,11 +438,47 @@
       cursor: pointer;
     }
     .hrm-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .hrm-left { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .hrm-body { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-width: 0; }
+    .hrm-left { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
     .hrm-title { font-size: 0.98rem; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
-    .hrm-main { display: flex; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .hrm-cs { font-size: 1.8rem; font-weight: 700; color: var(--radar-plane-near); letter-spacing: -0.01em; }
-    .hrm-meta { font-size: 1.02rem; color: var(--text-secondary); }
+    .hrm-line1 { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+    .hrm-cs { font-size: 1.48rem; font-weight: 700; color: var(--radar-plane-near); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .hrm-route {
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(108, 180, 255, 0.14);
+      border: 1px solid rgba(108, 180, 255, 0.30);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .hrm-special {
+      flex-shrink: 0;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255, 190, 107, 0.16);
+      border: 1px solid rgba(255, 190, 107, 0.35);
+      color: #ffbe6b;
+      white-space: nowrap;
+    }
+    .hrm-special.emg { background: rgba(255, 126, 117, 0.22); border-color: rgba(255, 126, 117, 0.5); color: var(--down); }
+    .hrm-sub { font-size: 0.86rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hrm-meta { font-size: 0.88rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hrm-photo {
+      width: 138px;
+      height: 82px;
+      flex-shrink: 0;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(6, 12, 24, 0.5);
+    }
     .hrm-stats-row {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -2075,8 +2111,9 @@
       .market-price { font-size: 1.12rem; }
 
       .hfm-grid { grid-template-columns: repeat(4, 1fr); }
-      .hrm-main { flex-wrap: wrap; white-space: normal; gap: 4px 8px; }
-      .hrm-cs { font-size: 1.2rem; }
+      .hrm-line1 { flex-wrap: wrap; gap: 4px 6px; }
+      .hrm-cs { font-size: 1.15rem; }
+      .hrm-photo { width: 96px; height: 60px; border-radius: 8px; }
 
       /* Tasks stacked */
       .task-alert { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -2212,11 +2249,17 @@
               <span class="hrm-title">Радар ADS-B</span>
               <span class="badge" id="hrm-badge"><span class="badge-dot"></span><span id="hrm-badge-text">Демо</span></span>
             </div>
-            <div class="hrm-left">
-              <div class="hrm-main">
-                <span class="hrm-cs" id="hrm-cs">—</span>
+            <div class="hrm-body">
+              <div class="hrm-left">
+                <div class="hrm-line1">
+                  <span class="hrm-cs" id="hrm-cs">—</span>
+                  <span class="hrm-route" id="hrm-route" style="display:none;"></span>
+                  <span class="hrm-special" id="hrm-special" style="display:none;"></span>
+                </div>
+                <span class="hrm-sub" id="hrm-sub" style="display:none;"></span>
                 <span class="hrm-meta" id="hrm-meta">Ожидание данных…</span>
               </div>
+              <img class="hrm-photo" id="hrm-photo" alt="" style="display:none;" />
             </div>
             <div class="hrm-stats-row">
               <div class="hrm-stat"><span class="hrm-count-val" id="hrm-count">0</span><span class="hrm-count-lbl">В радиусе</span></div>
@@ -3406,6 +3449,41 @@
     })();
     const radarMapCache = {};
     const radarTileCache = {};
+    const hrmPhotoCache = {};
+    let hrmActiveHex = "";
+    const HRM_DIRS_RU = ["С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"];
+
+    function updateHrmPhoto(ac) {
+      const img = $("hrm-photo");
+      if (!img) return;
+      if (!ac || !ac.hex) {
+        hrmActiveHex = "";
+        img.style.display = "none";
+        return;
+      }
+      const hx = String(ac.hex).toLowerCase();
+      if (hx === hrmActiveHex) return;
+      hrmActiveHex = hx;
+      if (Object.prototype.hasOwnProperty.call(hrmPhotoCache, hx)) {
+        const cached = hrmPhotoCache[hx];
+        if (cached) { img.src = cached; img.style.display = "block"; }
+        else { img.style.display = "none"; }
+        return;
+      }
+      img.style.display = "none";
+      const qs = new URLSearchParams({ hex: ac.hex || "", reg: ac.reg || "", callsign: ac.callsign || "" });
+      fetch(`/api/radar/aircraft?${qs.toString()}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const url = String(d?.photo_url || "").trim();
+          hrmPhotoCache[hx] = url;
+          if (hrmActiveHex === hx) {
+            if (url) { img.src = url; img.style.display = "block"; }
+            else { img.style.display = "none"; }
+          }
+        })
+        .catch(() => { hrmPhotoCache[hx] = ""; });
+    }
 
     function renderRadarTileLayer(d) {
       const layer = $("rf-tile-layer");
@@ -3591,18 +3669,44 @@
       $("hrm-count").textContent = String(st.in_range ?? list.length);
       $("hrm-maxkm").textContent = isLive && st.max_range_km ? `${Math.round(st.max_range_km)}` : "—";
       $("hrm-seen").textContent = isLive ? String(st.seen_today ?? 0) : "—";
+      const hrmRoute = $("hrm-route");
+      const hrmSpec = $("hrm-special");
+      const hrmSub = $("hrm-sub");
       if (nearest) {
-        const parts = [`${nearest.distance_km.toFixed(0)} км`];
+        const dirTxt = nearest.bearing_deg != null ? HRM_DIRS_RU[Math.floor(((nearest.bearing_deg + 22.5) % 360) / 45)] : "";
+        const parts = [`${nearest.distance_km.toFixed(0)} км${dirTxt ? ` · ${dirTxt}` : ""}`];
         if (nearest.alt_m != null) parts.push(`${nearest.alt_m.toLocaleString("ru-RU")} м`);
         if (nearest.speed_kmh != null) parts.push(`${nearest.speed_kmh} км/ч`);
         const titleTxt = nearest.has_callsign !== false
           ? (nearest.airline ? `${nearest.callsign} · ${nearest.airline}` : (nearest.callsign || "—"))
           : (nearest.reg || nearest.callsign || "—");
         $("hrm-cs").textContent = titleTxt;
+        if (hrmRoute) {
+          if (nearest.route) { hrmRoute.textContent = nearest.route; hrmRoute.style.display = "inline-flex"; }
+          else { hrmRoute.style.display = "none"; }
+        }
+        if (hrmSpec) {
+          if (nearest.emergency_label) { hrmSpec.textContent = nearest.emergency_label; hrmSpec.className = "hrm-special emg"; hrmSpec.style.display = "inline-flex"; }
+          else if (nearest.military) { hrmSpec.textContent = "MIL"; hrmSpec.className = "hrm-special"; hrmSpec.style.display = "inline-flex"; }
+          else { hrmSpec.style.display = "none"; }
+        }
+        if (hrmSub) {
+          const subParts = [];
+          if (nearest.type_desc) subParts.push(nearest.type_desc);
+          else if (nearest.type_code) subParts.push(nearest.type_code);
+          if (nearest.reg && nearest.reg !== titleTxt) subParts.push(nearest.reg);
+          if (subParts.length) { hrmSub.textContent = subParts.join(" · "); hrmSub.style.display = "block"; }
+          else { hrmSub.style.display = "none"; }
+        }
         $("hrm-meta").textContent = parts.join(" · ");
+        updateHrmPhoto(nearest);
       } else {
         $("hrm-cs").textContent = "—";
+        if (hrmRoute) hrmRoute.style.display = "none";
+        if (hrmSpec) hrmSpec.style.display = "none";
+        if (hrmSub) hrmSub.style.display = "none";
         $("hrm-meta").textContent = "Небо чистое";
+        updateHrmPhoto(null);
       }
 
       updateNavBadges();
