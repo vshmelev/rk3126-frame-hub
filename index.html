@@ -5847,6 +5847,81 @@
       if (Array.isArray(cWW)) state.worldWeatherData = cWW;
     } catch (_) {}
 
+    /* ---------------- PHOTOS (pure Google Drive slideshow) ---------------- */
+    let photosItems = [];
+    let photosIdx = 0;
+    let photosPaused = false;
+    let photosIntervalSec = 20;
+    let photosTimer = null;
+    let photosCtrlTimer = null;
+    const photosPreload = new Image();
+
+    function showPhotosControlsTemporarily() {
+      const el = $("photos-controls");
+      if (!el || !photosItems.length) return;
+      el.classList.add("visible");
+      if (photosCtrlTimer) clearTimeout(photosCtrlTimer);
+      photosCtrlTimer = setTimeout(() => { el.classList.remove("visible"); }, 3500);
+    }
+
+    function renderCurrentPhoto() {
+      const img = $("photos-img");
+      const empty = $("photos-empty");
+      const ctr = $("photos-counter");
+      const tgl = $("photos-toggle");
+      if (!photosItems.length) {
+        img.style.display = "none";
+        empty.style.display = "flex";
+        $("photos-controls").classList.remove("visible");
+        ctr.textContent = "0 / 0";
+        return;
+      }
+      photosIdx = ((photosIdx % photosItems.length) + photosItems.length) % photosItems.length;
+      const cur = photosItems[photosIdx];
+      empty.style.display = "none";
+      img.style.display = "block";
+      img.src = cur.url;
+      ctr.textContent = `${photosIdx + 1} / ${photosItems.length}`;
+      tgl.textContent = photosPaused ? "▶" : "❚❚";
+      if (photosItems.length > 1) {
+        const nxt = photosItems[(photosIdx + 1) % photosItems.length];
+        photosPreload.src = nxt.url;
+      }
+    }
+
+    function restartPhotosTimer() {
+      if (photosTimer) { clearInterval(photosTimer); photosTimer = null; }
+      if (state.activePage !== "photos" || photosPaused || photosItems.length < 2) return;
+      photosTimer = setInterval(() => {
+        photosIdx += 1;
+        renderCurrentPhoto();
+      }, Math.max(5, photosIntervalSec) * 1000);
+    }
+
+    async function loadPhotos(force = false) {
+      try {
+        const res = await fetch(force ? "/api/photos?refresh=1" : "/api/photos", { cache: "no-store" });
+        if (!res.ok) return;
+        const d = await res.json();
+        photosIntervalSec = Number(d.interval_sec || 20);
+        photosItems = Array.isArray(d.items) ? d.items : [];
+        photosIdx = 0;
+        if (!photosItems.length) {
+          $("photos-empty-msg").textContent = d.error || (d.configured ? "В выбранной папке нет изображений." : "Подключите папку Google Drive в разделе Настройки → Фото.");
+        }
+        renderCurrentPhoto();
+        restartPhotosTimer();
+      } catch (_) {}
+    }
+
+    function enterPhotosPage() {
+      loadPhotos(false);
+    }
+    function leavePhotosPage() {
+      if (photosTimer) { clearInterval(photosTimer); photosTimer = null; }
+      if (photosCtrlTimer) { clearTimeout(photosCtrlTimer); photosCtrlTimer = null; }
+    }
+
     renderNavRail();
     const initialHash = location.hash.replace(/^#/, "");
     const startPage = initialHash && $(`page-${initialHash}`) ? initialHash : (state.config.layout?.default_page || "home");
@@ -6009,81 +6084,6 @@
         state.systemData = await res.json();
         renderSystem();
       } catch (_) {}
-    }
-
-    /* ---------------- PHOTOS (pure Google Drive slideshow) ---------------- */
-    let photosItems = [];
-    let photosIdx = 0;
-    let photosPaused = false;
-    let photosIntervalSec = 20;
-    let photosTimer = null;
-    let photosCtrlTimer = null;
-    const photosPreload = new Image();
-
-    function showPhotosControlsTemporarily() {
-      const el = $("photos-controls");
-      if (!el || !photosItems.length) return;
-      el.classList.add("visible");
-      if (photosCtrlTimer) clearTimeout(photosCtrlTimer);
-      photosCtrlTimer = setTimeout(() => { el.classList.remove("visible"); }, 3500);
-    }
-
-    function renderCurrentPhoto() {
-      const img = $("photos-img");
-      const empty = $("photos-empty");
-      const ctr = $("photos-counter");
-      const tgl = $("photos-toggle");
-      if (!photosItems.length) {
-        img.style.display = "none";
-        empty.style.display = "flex";
-        $("photos-controls").classList.remove("visible");
-        ctr.textContent = "0 / 0";
-        return;
-      }
-      photosIdx = ((photosIdx % photosItems.length) + photosItems.length) % photosItems.length;
-      const cur = photosItems[photosIdx];
-      empty.style.display = "none";
-      img.style.display = "block";
-      img.src = cur.url;
-      ctr.textContent = `${photosIdx + 1} / ${photosItems.length}`;
-      tgl.textContent = photosPaused ? "▶" : "❚❚";
-      if (photosItems.length > 1) {
-        const nxt = photosItems[(photosIdx + 1) % photosItems.length];
-        photosPreload.src = nxt.url;
-      }
-    }
-
-    function restartPhotosTimer() {
-      if (photosTimer) { clearInterval(photosTimer); photosTimer = null; }
-      if (state.activePage !== "photos" || photosPaused || photosItems.length < 2) return;
-      photosTimer = setInterval(() => {
-        photosIdx += 1;
-        renderCurrentPhoto();
-      }, Math.max(5, photosIntervalSec) * 1000);
-    }
-
-    async function loadPhotos(force = false) {
-      try {
-        const res = await fetch(force ? "/api/photos?refresh=1" : "/api/photos", { cache: "no-store" });
-        if (!res.ok) return;
-        const d = await res.json();
-        photosIntervalSec = Number(d.interval_sec || 20);
-        photosItems = Array.isArray(d.items) ? d.items : [];
-        photosIdx = 0;
-        if (!photosItems.length) {
-          $("photos-empty-msg").textContent = d.error || (d.configured ? "В выбранной папке нет изображений." : "Подключите папку Google Drive в разделе Настройки → Фото.");
-        }
-        renderCurrentPhoto();
-        restartPhotosTimer();
-      } catch (_) {}
-    }
-
-    function enterPhotosPage() {
-      loadPhotos(false);
-    }
-    function leavePhotosPage() {
-      if (photosTimer) { clearInterval(photosTimer); photosTimer = null; }
-      if (photosCtrlTimer) { clearTimeout(photosCtrlTimer); photosCtrlTimer = null; }
     }
 
     $("photos-stage").addEventListener("click", (ev) => {
