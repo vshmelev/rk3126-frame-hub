@@ -2259,7 +2259,7 @@
                 <span class="hrm-sub" id="hrm-sub" style="display:none;"></span>
                 <span class="hrm-meta" id="hrm-meta">Ожидание данных…</span>
               </div>
-              <img class="hrm-photo" id="hrm-photo" alt="" style="display:none;" />
+              <img class="hrm-photo" id="hrm-photo" alt="" style="display:none;" onerror="this.style.display='none';" />
             </div>
             <div class="hrm-stats-row">
               <div class="hrm-stat"><span class="hrm-count-val" id="hrm-count">0</span><span class="hrm-count-lbl">В радиусе</span></div>
@@ -3475,7 +3475,7 @@
       fetch(`/api/radar/aircraft?${qs.toString()}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
-          const url = String(d?.photo_url || "").trim();
+          const url = String(d?.aircraft?.photo_url || d?.photo_url || "").trim();
           hrmPhotoCache[hx] = url;
           if (hrmActiveHex === hx) {
             if (url) { img.src = url; img.style.display = "block"; }
