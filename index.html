@@ -1751,6 +1751,44 @@
       flex: 1;
       padding-right: 2px;
     }
+    .home-cal-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-left: 3px solid var(--accent);
+      cursor: pointer;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      width: 100%;
+    }
+    .home-cal-row:hover { background: rgba(255, 255, 255, 0.07); }
+    .home-cal-title {
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1;
+    }
+    .home-cal-due {
+      flex-shrink: 0;
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(108, 180, 255, 0.14);
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
     .cal-day-group { display: flex; flex-direction: column; gap: 5px; }
     .cal-day-hdr {
       font-size: 0.76rem;
@@ -2387,7 +2425,7 @@
           <div class="card tasks-card">
             <div class="card-header">
               <div class="card-title">
-                <span>Задачи на сегодня</span>
+                <span id="ht-title">Задачи</span>
                 <span class="tasks-count" id="ht-count">0</span>
                 <span class="tasks-count overdue" id="ht-overdue" style="display:none;">0</span>
               </div>
@@ -2845,6 +2883,7 @@
       worldWeatherData: null,
       radarData: null,
       tasks: [], taskFilter: "all",
+      calendarData: null,
       marketsData: null,
       homeData: null, homeTimer: null, homeSubTab: "overview", homeChartScale: "log",
       shiftIdx: 0,
@@ -4307,6 +4346,93 @@
       });
     }
 
+    function fmtHomeCalBadge(ev, nowInfo) {
+      const tomDt = new Date(nowInfo.today + "T12:00:00");
+      tomDt.setDate(tomDt.getDate() + 1);
+      const tom = tomDt.toISOString().slice(0, 10);
+      const startT = ev.all_day ? "" : String(ev.time_label || "").split("–")[0].trim();
+      if (ev.date === nowInfo.today) return startT || "сегодня";
+      if (ev.date === tom) return startT ? `завтра ${startT}` : "завтра";
+      const [, mm, dd] = String(ev.date || "").split("-");
+      const dStr = (dd && mm) ? `${dd}.${mm}` : String(ev.date || "");
+      return startT ? `${dStr} ${startT}` : dStr;
+    }
+
+    function renderHomeAgenda(openTasks, overdueCount, urgent, nowInfo) {
+      const homeLimit = Number(getWidgetOpts("tasks").home_limit) || 4;
+      const calData = state.calendarData;
+      const calActive = Boolean(calData && calData.configured && calData.enabled !== false);
+      const calEvents = calActive && Array.isArray(calData.events) ? calData.events : [];
+      const htTitle = $("ht-title");
+      if (htTitle) htTitle.textContent = calActive ? "Задачи и события" : "Ближайшие задачи";
+      $("ht-count").textContent = String(openTasks.length + calEvents.length);
+      $("ht-overdue").style.display = overdueCount > 0 ? "inline-flex" : "none";
+      $("ht-overdue").textContent = `${overdueCount} проср.`;
+      renderAlertBox($("ht-alert"), urgent);
+
+      const container = $("ht-list");
+      const items = [];
+      openTasks.forEach((x) => {
+        const dueAt = x.t.due_at || "";
+        const isOverdue = Boolean(x.due && x.due.status === "overdue");
+        const sortKey = dueAt
+          ? (dueAt.includes("T") ? dueAt.slice(0, 16) : `${dueAt.slice(0, 10)}T23:59`)
+          : "9999-99-99T99:99";
+        items.push({ kind: "task", overdue: isOverdue, sortKey, task: x });
+      });
+      calEvents.forEach((ev) => {
+        const sk = ev.sort_key || `${ev.date || "9999-99-99"}T00:00`;
+        items.push({ kind: "event", overdue: false, sortKey: sk, ev });
+      });
+      items.sort((a, b) => {
+        if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+        return a.sortKey.localeCompare(b.sortKey);
+      });
+
+      const shown = items.slice(0, homeLimit);
+      if (!shown.length) {
+        container.innerHTML = `<div class="tasks-empty">Нет активных задач и событий</div>`;
+        return;
+      }
+      const evRefs = [];
+      container.innerHTML = shown.map((it) => {
+        if (it.kind === "event") {
+          const idx = evRefs.length;
+          evRefs.push(it.ev);
+          const color = it.ev.color || "#6cb4ff";
+          const badge = fmtHomeCalBadge(it.ev, nowInfo);
+          return `<button type="button" class="home-cal-row" data-home-cal-idx="${idx}" style="border-left-color:${esc(color)};">
+            <span class="home-cal-title">${esc(it.ev.title || "(без названия)")}</span>
+            <span class="home-cal-due" style="color:${esc(color)};background:${esc(color)}22;">${esc(badge)}</span>
+          </button>`;
+        }
+        const { t, due } = it.task;
+        const cls = due ? due.status : "";
+        const dueHtml = due ? `<span class="task-due ${cls}">${esc(due.text)}</span>` : "";
+        const snzHtml = due && due.status === "overdue" ? `<button type="button" class="task-snooze" data-snooze-id="${esc(t.id)}">+1 ч</button>` : "";
+        return `<div class="task-item${cls === "overdue" ? " overdue" : (cls === "soon" ? " soon" : "")}" data-id="${esc(t.id)}" data-done="0">
+          <span class="task-check"></span>
+          <span class="task-text">${esc(t.text)}</span>
+          ${dueHtml}${snzHtml}
+        </div>`;
+      }).join("");
+      container.querySelectorAll(".task-item").forEach((row) => {
+        row.addEventListener("click", () => {
+          const id = row.getAttribute("data-id");
+          patchTask(id, { done: row.getAttribute("data-done") !== "1" });
+        });
+      });
+      container.querySelectorAll("[data-snooze-id]").forEach((btn) => {
+        btn.addEventListener("click", (e) => { e.stopPropagation(); patchTask(btn.getAttribute("data-snooze-id"), { snooze_minutes: 60 }); });
+      });
+      container.querySelectorAll("[data-home-cal-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const ev = evRefs[parseInt(btn.getAttribute("data-home-cal-idx"), 10)];
+          if (ev) openCalModal(ev);
+        });
+      });
+    }
+
     function renderTasks() {
       const nowInfo = getNowLocalParts();
       const enriched = state.tasks.map((t) => ({ t, due: getDueInfo(t.due_at, t.done, nowInfo) }));
@@ -4314,13 +4440,8 @@
       const urgent = open.filter((x) => x.due && (x.due.status === "overdue" || x.due.status === "soon"));
       const overdueCount = open.filter((x) => x.due && x.due.status === "overdue").length;
 
-      // Home compact tasks
-      const homeLimit = Number(getWidgetOpts("tasks").home_limit) || 4;
-      $("ht-count").textContent = String(open.length);
-      $("ht-overdue").style.display = overdueCount > 0 ? "inline-flex" : "none";
-      $("ht-overdue").textContent = `${overdueCount} проср.`;
-      renderAlertBox($("ht-alert"), urgent);
-      renderTaskRows($("ht-list"), open.slice(0, homeLimit), false);
+      // Home unified agenda (Tasks + Google Calendar events chronologically)
+      renderHomeAgenda(open, overdueCount, urgent, nowInfo);
 
       // Full tasks page
       const tpUrl = $("tp-url");
@@ -6512,8 +6633,6 @@
     } catch (_) {}
 
     /* ---------------- GOOGLE CALENDAR (agenda column on Tasks page) ---------------- */
-    let calendarData = null;
-
     function fmtCalDayHeader(isoDate) {
       const nowInfo = getNowLocalParts();
       const today = nowInfo.today;
@@ -6545,6 +6664,7 @@
     }
 
     function renderCalendar() {
+      const calendarData = state.calendarData;
       const layout = $("tp-layout");
       const panel = $("cal-panel");
       const listEl = $("cal-list");
@@ -6601,8 +6721,9 @@
       try {
         const res = await fetch(force ? "/api/calendar?refresh=1" : "/api/calendar", { cache: "no-store" });
         if (!res.ok) return;
-        calendarData = await res.json();
+        state.calendarData = await res.json();
         renderCalendar();
+        renderTasks();
       } catch (_) {}
     }
 
