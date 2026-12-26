@@ -4602,7 +4602,7 @@
     const DOMAIN_RU = {
       light: "Свет", switch: "Розетка / реле", valve: "Клапан воды",
       climate: "Климат", cover: "Шторы / жалюзи", fan: "Вентилятор",
-      input_boolean: "Переключатель", sensor: "Датчик", binary_sensor: "Сенсор",
+      input_boolean: "Переключатель", sensor: "Датчик", binary_sensor: "Сенсор", scene: "Сцена",
     };
     const STATE_RU = {
       on: "Вкл", off: "Выкл", open: "Открыт", closed: "Закрыт",
@@ -5069,6 +5069,21 @@
         if (e.device_class === "smoke") return { val: isOn ? "ДЫМ!" : "Норма", unit: "", alert: isAlert };
         if (e.device_class === "gas" || e.device_class === "carbon_monoxide") return { val: isOn ? "ТРЕВОГА" : "Норма", unit: "", alert: isAlert };
         return { val: isOn ? "Активен" : "Норма", unit: "", alert: isAlert };
+      }
+      if (e.domain === "scene") {
+        const dt = new Date(e.state);
+        if (Number.isNaN(dt.getTime())) return { val: "—", unit: "", alert: false };
+        const tz = state.config.timezone || undefined;
+        const isoOf = (d) => new Intl.DateTimeFormat("sv-SE", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+        const hm = dt.toLocaleTimeString("ru-RU", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
+        const dIso = isoOf(dt);
+        const todayIso = isoOf(new Date());
+        const yest = new Date(); yest.setDate(yest.getDate() - 1);
+        const yestIso = isoOf(yest);
+        if (dIso === todayIso) return { val: hm, unit: "сегодня", alert: false };
+        if (dIso === yestIso) return { val: hm, unit: "вчера", alert: false };
+        const [, mm, dd] = dIso.split("-");
+        return { val: `${dd}.${mm}`, unit: hm, alert: false };
       }
       const num = Number(e.state);
       if (Number.isFinite(num) && e.state !== "") {

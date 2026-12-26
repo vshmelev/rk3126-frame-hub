@@ -25,7 +25,7 @@ DEFAULT_HA_URL = "http://127.0.0.1:8123"
 ENTITY_ID_RE = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
 CONTROL_DOMAINS = ("light", "switch", "valve", "climate", "cover", "fan", "input_boolean")
-SENSOR_DOMAINS = ("sensor", "binary_sensor")
+SENSOR_DOMAINS = ("sensor", "binary_sensor", "scene")
 SUPPORTED_DOMAINS = CONTROL_DOMAINS + SENSOR_DOMAINS
 
 ALLOWED_SERVICES: dict[str, tuple[str, ...]] = {
@@ -52,6 +52,7 @@ DOMAIN_ORDER = {
     "input_boolean": 6,
     "binary_sensor": 7,
     "sensor": 8,
+    "scene": 9,
 }
 
 EXCLUDED_ENTITY_SUBSTRINGS = (
